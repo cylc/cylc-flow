@@ -28,12 +28,12 @@ This module provides logic to:
 
 from contextlib import suppress
 from enum import Enum
+import logging
 from logging import (
     DEBUG,
     INFO,
     getLevelName,
 )
-import logging
 import os
 from pathlib import Path
 import shlex
@@ -140,6 +140,7 @@ if TYPE_CHECKING:
     from cylc.flow.cycling import PointBase
     from cylc.flow.data_store_mgr import DataStoreMgr
     from cylc.flow.id import Tokens
+    from cylc.flow.job_runner_mgr import JobPollContext
     from cylc.flow.scheduler import Scheduler
     from cylc.flow.taskdef import TaskDef
     from cylc.flow.workflow_db_mgr import WorkflowDatabaseManager
@@ -700,7 +701,8 @@ class TaskEventsManager():
         event_time: Optional[str] = None,
         flag: str = FLAG_INTERNAL,
         submit_num: Optional[int] = None,
-        forced: bool = False
+        forced: bool = False,
+        job_poll_ctx: 'JobPollContext | None' = None
     ) -> bool:
         """Parse a task message and update task state.
 
@@ -740,18 +742,31 @@ class TaskEventsManager():
                 If not specified, use latest submit number.
             forced:
                 If this message is due to manual completion or not (cylc set)
+            job_poll_ctx:
+                If this message is due to polling, include the job poll context
+                for its timestamps.
 
         Return:
             False: in normal circumstances.
             True: if polling is required to confirm a reversal of status.
 
         """
-        # Useful debug but currently borks tests/f/cylc-message/02-multi.t:
-        # (It checks all log messages in debug mode, which is unhelpful).
-        # TODO: https://github.com/cylc/cylc-flow/issues/6857
-        # LOG.debug(f'Message {flag} for {itask}: "{message}"')
+        output_msg, run_signal = split_run_signal(message)
+        if job_aborted := (
+            run_signal is not None and output_msg == ABORT_MESSAGE_PREFIX
+        ):
+            output_msg = TASK_OUTPUT_FAILED
 
-        # Log messages
+        if job_poll_ctx is not None:
+            # Use job poll context's accurate timestamps if applicable
+            event_time = {
+                self.EVENT_SUBMITTED: job_poll_ctx.time_submit_exit,
+                self.EVENT_SUBMIT_FAILED: job_poll_ctx.time_submit_exit,
+                self.EVENT_STARTED: job_poll_ctx.time_run,
+                self.EVENT_SUCCEEDED: job_poll_ctx.time_run_exit,
+                self.EVENT_FAILED: job_poll_ctx.time_run_exit,
+            }.get(output_msg) or event_time
+
         if event_time is None:
             event_time = get_current_time_string()
         if submit_num is None:
@@ -776,34 +791,29 @@ class TaskEventsManager():
                 else message
             )
 
-        # Satisfy my output, if possible, and spawn children.
-        # (first remove signal: failed/EXIT -> failed)
-
-        # Complete the corresponding task output, if there is one.
-        task_output, run_signal = split_run_signal(message)
-        job_aborted = (
-            run_signal is not None and task_output == ABORT_MESSAGE_PREFIX
-        )
-        if job_aborted:
-            task_output = TASK_OUTPUT_FAILED
-
         output_completed: bool | None = False
-        if task_output not in {TASK_OUTPUT_SUBMIT_FAILED, TASK_OUTPUT_FAILED}:
+        if output_msg not in {TASK_OUTPUT_SUBMIT_FAILED, TASK_OUTPUT_FAILED}:
             output_completed = (
-                itask.state.outputs.set_message_complete(task_output, forced)
+                itask.state.outputs.set_message_complete(output_msg, forced)
             )
             if output_completed:
-                self.data_store_mgr.delta_task_output(itask, task_output)
+                self.data_store_mgr.delta_task_output(itask, output_msg)
 
         for implied in (
-            itask.state.outputs.get_incomplete_implied(task_output)
+            itask.state.outputs.get_incomplete_implied(output_msg)
         ):
             # Set submitted and/or started first, if skipped.
             # (whether by forced set, or missed message).
             LOG.info(f"[{itask}] setting implied output: {implied}")
             self.process_message(
-                itask, INFO, implied, event_time,
-                self.FLAG_INTERNAL, submit_num, forced
+                itask,
+                INFO,
+                implied,
+                event_time,
+                self.FLAG_INTERNAL,
+                submit_num,
+                forced,
+                job_poll_ctx,
             )
 
         if message == self.EVENT_STARTED:
@@ -823,7 +833,7 @@ class TaskEventsManager():
             self._process_message_expired(itask, event_time, forced)
             self.spawn_children(itask, TASK_OUTPUT_EXPIRED, forced)
 
-        elif task_output == self.EVENT_FAILED:
+        elif output_msg == self.EVENT_FAILED:
             if flag == self.FLAG_RECEIVED and itask.state.is_gt(
                 TASK_STATUS_FAILED
             ):
@@ -872,7 +882,7 @@ class TaskEventsManager():
                 self._process_message_submitted(itask, event_time)
             self.spawn_children(itask, TASK_OUTPUT_SUBMITTED, forced)
 
-        elif run_signal is not None and task_output == VACATION_MESSAGE_PREFIX:
+        elif run_signal is not None and output_msg == VACATION_MESSAGE_PREFIX:
             # Task job preempted into a vacation state
             self._db_events_insert(itask, "vacated", message)
             itask.set_summary_time('started')  # unset
@@ -897,7 +907,7 @@ class TaskEventsManager():
             trigger = itask.state.outputs.get_trigger(message)
             LOG.info(f"[{itask}] completed output {trigger}")
             self.setup_event_handlers(itask, trigger, message)
-            self.spawn_children(itask, task_output, forced)
+            self.spawn_children(itask, output_msg, forced)
 
         else:
             # Unhandled messages. These include:

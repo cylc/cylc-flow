@@ -727,11 +727,15 @@ class TaskJobManager:
             itask.state.kill_failed = True
         elif itask.state(TASK_STATUS_SUBMITTED):
             self.task_events_mgr.process_message(
-                itask, CRITICAL, self.task_events_mgr.EVENT_SUBMIT_FAILED,
-                ctx.timestamp)
+                itask,
+                CRITICAL,
+                self.task_events_mgr.EVENT_SUBMIT_FAILED,
+                ctx.timestamp,
+            )
         elif itask.state(TASK_STATUS_RUNNING):
             self.task_events_mgr.process_message(
-                itask, CRITICAL, TASK_OUTPUT_FAILED)
+                itask, CRITICAL, TASK_OUTPUT_FAILED, ctx.timestamp
+            )
         else:
             log_lvl = DEBUG
             log_msg = (
@@ -866,43 +870,77 @@ class TaskJobManager:
         if jp_ctx.run_status == 1 and jp_ctx.run_signal in ["ERR", "EXIT"]:
             # Failed normally
             self.task_events_mgr.process_message(
-                itask, log_lvl, TASK_OUTPUT_FAILED, jp_ctx.time_run_exit, flag)
+                itask,
+                log_lvl,
+                TASK_OUTPUT_FAILED,
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
         elif jp_ctx.run_status == 1 and jp_ctx.job_runner_exit_polled == 1:
             # Failed by a signal, and no longer in job runner
             self.task_events_mgr.process_message(
-                itask, log_lvl, f"{FAIL_MESSAGE_PREFIX}/{jp_ctx.run_signal}",
-                jp_ctx.time_run_exit,
-                flag)
+                itask,
+                log_lvl,
+                f"{FAIL_MESSAGE_PREFIX}/{jp_ctx.run_signal}",
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
         elif jp_ctx.run_status == 1:  # noqa: SIM114
             # The job has terminated, but is still managed by job runner.
             # Some job runners may restart a job in this state, so don't
             # mark as failed yet.
             self.task_events_mgr.process_message(
-                itask, log_lvl, TASK_OUTPUT_STARTED, jp_ctx.time_run, flag)
+                itask,
+                log_lvl,
+                TASK_OUTPUT_STARTED,
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
         elif jp_ctx.run_status == 0:
             # The job succeeded
             self.task_events_mgr.process_message(
-                itask, log_lvl, TASK_OUTPUT_SUCCEEDED, jp_ctx.time_run_exit,
-                flag)
+                itask,
+                log_lvl,
+                TASK_OUTPUT_SUCCEEDED,
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
         elif jp_ctx.time_run and jp_ctx.job_runner_exit_polled == 1:
             # The job has terminated without executing the error trap
             self.task_events_mgr.process_message(
-                itask, log_lvl, TASK_OUTPUT_FAILED, get_current_time_string(),
-                flag)
+                itask,
+                log_lvl,
+                TASK_OUTPUT_FAILED,
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
         elif jp_ctx.time_run:
             # The job has started, and is still managed by job runner
             self.task_events_mgr.process_message(
-                itask, log_lvl, TASK_OUTPUT_STARTED, jp_ctx.time_run, flag)
+                itask,
+                log_lvl,
+                TASK_OUTPUT_STARTED,
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
         elif jp_ctx.job_runner_exit_polled == 1:
             # The job never ran, and no longer in job runner
             self.task_events_mgr.process_message(
-                itask, log_lvl, self.task_events_mgr.EVENT_SUBMIT_FAILED,
-                jp_ctx.time_submit_exit, flag)
+                itask,
+                log_lvl,
+                self.task_events_mgr.EVENT_SUBMIT_FAILED,
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
         else:
             # The job never ran, and is in job runner
             self.task_events_mgr.process_message(
-                itask, log_lvl, TASK_STATUS_SUBMITTED, jp_ctx.time_submit_exit,
-                flag)
+                itask,
+                log_lvl,
+                TASK_STATUS_SUBMITTED,
+                flag=flag,
+                job_poll_ctx=jp_ctx,
+            )
 
     def _poll_task_job_message_callback(self, itask, cmd_ctx, line):
         """Helper for _poll_task_jobs_callback, on message of one task job."""
