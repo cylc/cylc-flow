@@ -18,7 +18,7 @@
 """GraphQL resolvers for use in data accessing and mutation of workflows."""
 
 from abc import (
-    ABCMeta,
+    ABC,
     abstractmethod,
 )
 import asyncio
@@ -27,7 +27,7 @@ from contextlib import suppress
 from fnmatch import fnmatchcase
 import logging
 import queue
-from time import time
+from time import monotonic
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -311,7 +311,7 @@ def get_data_elements(flow, nat_ids, element_type):
     ]
 
 
-class BaseResolvers(metaclass=ABCMeta):
+class BaseResolvers(ABC):
     """Data access methods for resolving GraphQL queries."""
 
     def __init__(self, data_store_mgr: 'DataStoreBase'):
@@ -539,7 +539,8 @@ class BaseResolvers(metaclass=ABCMeta):
             if sub_id in self.data_store_mgr.delta_queues[w_id]:
                 continue
             self.data_store_mgr.delta_queues[w_id][sub_id] = shared_delta_queue
-            # On new yield workflow data-store as added delta
+            # When first subscribing to a workflow, send the workflow's
+            # whole data store as an "added" delta
             if initial_burst:
                 delta_store = create_delta_store(workflow_id=w_id)
                 delta_store[DELTA_ADDED] = self.data_store_mgr.data[w_id]
@@ -612,7 +613,7 @@ class BaseResolvers(metaclass=ABCMeta):
         # Iterate over the queue yielding deltas
         w_ids = workflow_ids
         ignore_interval = args['ignore_interval']
-        old_time = 0.0
+        old_time = float('-inf')
         try:
             sub_resolver = SUB_RESOLVERS.get(to_snake_case(info.field_name))
             while True:
@@ -654,7 +655,7 @@ class BaseResolvers(metaclass=ABCMeta):
                     # on args, so we should not be losing any deltas here
                     # (deltas types have ignore_interval=0 in the schema).
                     # https://github.com/cylc/cylc-uiserver/issues/384#issuecomment-1313187896
-                    new_time = time()
+                    new_time = monotonic()
                     if (new_time - old_time) <= ignore_interval:
                         continue
                     old_time = new_time
