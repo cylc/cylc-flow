@@ -463,7 +463,7 @@ def get_event_handler_data(task_cfg, workflow_cfg):
     return handler_data
 
 
-class TaskEventsManager():
+class TaskEventsManager:
     """Task events manager.
 
     This class does the following:
@@ -483,7 +483,7 @@ class TaskEventsManager():
     EVENT_EXEC_TIMEOUT = "execution timeout"
     EVENT_SUCCEEDED = TASK_OUTPUT_SUCCEEDED
     NON_UNIQUE_EVENTS = ('warning', 'critical', 'custom')
-    STD_EVENTS = [
+    STD_EVENTS = (
         EVENT_SUBMITTED,
         EVENT_SUBMIT_TIMEOUT,
         EVENT_SUBMIT_RETRY,
@@ -496,7 +496,7 @@ class TaskEventsManager():
         EVENT_LATE,
         EVENT_EXPIRED,
         *NON_UNIQUE_EVENTS,
-    ]
+    )
 
     HANDLER_CUSTOM = "event-handler"
     HANDLER_MAIL = "event-mail"
@@ -510,11 +510,11 @@ class TaskEventsManager():
     KEY_EXECUTE_TIME_LIMIT = 'execution_time_limit'
     JOB_SUBMIT_SUCCESS_FLAG = 0
     JOB_SUBMIT_FAIL_FLAG = 1
-    JOB_LOGS_RETRIEVAL_EVENTS = {
+    JOB_LOGS_RETRIEVAL_EVENTS = frozenset({
         EVENT_FAILED,
         EVENT_RETRY,
         EVENT_SUCCEEDED
-    }
+    })
 
     workflow_cfg: Dict[str, Any]
     uuid_str: str
@@ -722,7 +722,7 @@ class TaskEventsManager():
             severity:
                 Message severity, should be a recognised logging level.
             message:
-                Message content.
+                Message content (usually a task output).
             event_time:
                 Event time stamp. Expect ISO8601 date time string.
                 If not specified, use current time.
@@ -820,7 +820,7 @@ class TaskEventsManager():
             self.spawn_children(itask, TASK_OUTPUT_SUCCEEDED, forced)
 
         elif message == self.EVENT_EXPIRED:
-            self._process_message_expired(itask, event_time, forced)
+            self._process_message_expired(itask, forced)
             self.spawn_children(itask, TASK_OUTPUT_EXPIRED, forced)
 
         elif task_output == self.EVENT_FAILED:
@@ -961,31 +961,23 @@ class TaskEventsManager():
                 (
                     # task has a submit-retry lined up
                     TimerFlags.SUBMISSION_RETRY in itask.try_timers
-                    and itask.try_timers[
-                        TimerFlags.SUBMISSION_RETRY].num > 0
+                    and itask.try_timers[TimerFlags.SUBMISSION_RETRY].num > 0
                 )
-                or
-                (
+                or (
                     # task has an execution-retry lined up
                     TimerFlags.EXECUTION_RETRY in itask.try_timers
-                    and itask.try_timers[
-                        TimerFlags.EXECUTION_RETRY].num > 0
+                    and itask.try_timers[TimerFlags.EXECUTION_RETRY].num > 0
                 )
             )
         ):
             # Ignore messages if task has a retry lined up
             # (caused by polling overlapping with task failure)
-            if flag == self.FLAG_RECEIVED:
-                LOG.warning(
-                    f"[{itask}] "
-                    f"{self.FLAG_RECEIVED_IGNORED}{message}{timestamp}"
-                )
-
-            else:
-                LOG.warning(
-                    f"[{itask}] "
-                    f"{self.FLAG_POLLED_IGNORED}{message}{timestamp}"
-                )
+            ignored_flag = (
+                self.FLAG_RECEIVED_IGNORED
+                if flag == self.FLAG_RECEIVED
+                else self.FLAG_POLLED_IGNORED
+            )
+            LOG.warning(f"[{itask}] {ignored_flag}{message}{timestamp}")
             return False
 
         severity_lvl: int = LOG_LEVELS.get(severity, INFO)
@@ -1499,7 +1491,7 @@ class TaskEventsManager():
             "time_run": event_time,
         })
 
-    def _process_message_expired(self, itask, event_time, forced):
+    def _process_message_expired(self, itask: 'TaskProxy', forced: bool):
         """Helper for process_message, handle task expiry."""
         if not itask.state_reset(TASK_STATUS_EXPIRED, forced=forced):
             return
