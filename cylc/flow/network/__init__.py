@@ -322,6 +322,11 @@ class ZMQSocketBase:
         i.e. self.socket.sndhwm
         """
         self.socket.sndhwm = 10000
+        # allow more time for reconnect
+        self.socket.setsockopt(zmq.RECONNECT_IVL_MAX, 5000)
+
+        # send heartbeat to keep connections active
+        self.socket.setsockopt(zmq.HEARTBEAT_IVL, 20_000)
 
     def _bespoke_start(self):
         """Initiate bespoke items at start."""
