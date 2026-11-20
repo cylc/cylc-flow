@@ -317,11 +317,21 @@ class ZMQSocketBase:
         self.socket.connect(f'tcp://{host}:{port}')
 
     def _socket_options(self):
-        """Set socket options.
+        """Set socket options after socket instantiation before connect/bind.
 
-        i.e. self.socket.sndhwm
+        The options set in this base class are widely useful. Subclasses should
+        generally call ``super()._socket_options()`` to include them.
         """
+        # Limit the number of in-flight messages.
         self.socket.sndhwm = 10000
+
+        # Allow more time for reconnects (exponential backoff up to 5 seconds.)
+        self.socket.setsockopt(zmq.RECONNECT_IVL_MAX, 5000)
+
+        # Send TCP keepalive probes after five minutes of idleness
+        # to prevent middleboxes closing the connection.
+        self.socket.setsockopt(zmq.TCP_KEEPALIVE, 1)
+        self.socket.setsockopt(zmq.TCP_KEEPALIVE_IDLE, 300)
 
     def _bespoke_start(self):
         """Initiate bespoke items at start."""

@@ -88,9 +88,11 @@ class WorkflowSubscriber(ZMQSocketBase):
         """Set options after socket instantiation and before connect.
 
         Overwrites Base method.
-
         """
-        # setup topics to receive.
+        # Include generic options from base class.
+        super()._socket_options()
+
+        # Setup topics to receive.
         for topic in self.topics:
             self.socket.setsockopt(zmq.SUBSCRIBE, topic)
 
