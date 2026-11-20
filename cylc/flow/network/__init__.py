@@ -321,7 +321,16 @@ class ZMQSocketBase:
 
         i.e. self.socket.sndhwm
         """
+        # Limit the number of in-flight messages.
         self.socket.sndhwm = 10000
+
+        # Allow more time for reconnects (exponential backoff up to 5 seconds.)
+        self.socket.setsockopt(zmq.RECONNECT_IVL_MAX, 5000)
+
+        # Send TCP keepalive probes after five minutes of idleness
+        # to prevent middleboxes closing the connection.
+        self.socket.setsockopt(zmq.TCP_KEEPALIVE, 1)
+        self.socket.setsockopt(zmq.TCP_KEEPALIVE_IDLE, 300)
 
     def _bespoke_start(self):
         """Initiate bespoke items at start."""

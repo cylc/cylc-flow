@@ -294,12 +294,19 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
         """Set socket options after socket instantiation before connect.
 
         Overwrites Base method.
-
         """
-        # if there is no server don't keep the client hanging around
-        self.socket.setsockopt(zmq.LINGER, int(self.DEFAULT_TIMEOUT))
+        # Allow more time for reconnects (exponential backoff up to 5 seconds.)
+        self.socket.setsockopt(zmq.RECONNECT_IVL_MAX, 5000)
 
-        # create a poller to handle timeouts
+        # Send TCP keepalive probes after five minutes of idleness
+        # to prevent middleboxes closing the connection.
+        self.socket.setsockopt(zmq.TCP_KEEPALIVE, 1)
+        self.socket.setsockopt(zmq.TCP_KEEPALIVE_IDLE, 300)
+
+        # If there is no server don't keep the client hanging around.
+        self.socket.setsockopt(zmq.LINGER, self.DEFAULT_TIMEOUT)
+
+        # Create a poller to handle timeouts.
         self.poller = zmq.Poller()
         self.poller.register(self.socket, zmq.POLLIN)
 
