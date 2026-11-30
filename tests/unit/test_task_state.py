@@ -87,6 +87,42 @@ def test_reset(state, is_held, should_reset):
         assert tstate.status == state
 
 
+def test_is_updated():
+    """It should set the "is_updated" flag when state changes.
+
+    However, the "is_held" flag is excluded from this check, see:
+    https://github.com/cylc/cylc-flow/issues/7606
+    """
+    tdef = TaskDef('foo', {}, '123', '123')
+    tstate = TaskState(
+        tdef,
+        '123',
+        TASK_STATUS_WAITING,
+        is_held=False,
+        is_queued=False,
+        is_runahead=False,
+    )
+
+    # is_updated should start out False
+    assert tstate.is_updated is False
+
+    # is_held changes should not result in the flag being set
+    tstate.reset(is_held=True)
+    assert tstate.is_updated is False
+    tstate.reset(is_held=False)
+    assert tstate.is_updated is False
+
+    # however, all other state changes should
+    for kwargs in (
+        {'status': TASK_STATUS_SUCCEEDED},
+        {'is_queued': True},
+        {'is_runahead': True},
+    ):
+        assert tstate.reset(**kwargs)
+        assert tstate.is_updated is True
+        tstate.is_updated = False
+
+
 def test_task_prereq_duplicates(set_cycling_type):
     """Test prerequisite duplicates from multiple recurrences are discarded."""
 
