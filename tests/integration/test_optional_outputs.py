@@ -381,12 +381,8 @@ async def test_clock_expire_partially_satisfied_task(
         e = schd.pool.get_task(ISO8601Point('20000101T0000Z'), 'e')
         assert e
 
-        # check for clock-expired tasks
-        schd.pool.clock_expire_tasks()
-
-        # the task should now be in the expired state
-        await schd._main_loop()
-        await schd._main_loop()
+        await schd._main_loop()  # release e from runahead
+        await schd._main_loop()  # e can now clock-expire
         assert e.state(TASK_STATUS_EXPIRED)
 
 

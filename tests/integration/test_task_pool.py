@@ -2522,7 +2522,7 @@ async def test_clock_expire_with_runahead(
             },
         },
     })
-    schd = scheduler(id_, paused_start=True)
+    schd: Scheduler = scheduler(id_, paused_start=True)
     async with run(schd):
         # Instances of "a" should expire out to the runahead limit.
         # Expired tasks get removed from the pool, so check the log.
@@ -2545,10 +2545,9 @@ async def test_clock_expire_with_runahead(
         assert a.state.is_runahead
 
         # remove 2000/c to extend the runahead limit by one cycle
-        # now 2003/a expires
         schd.pool.remove(schd.pool._get_task_by_id('2000/c'))
-        await schd._main_loop()
-        await schd._main_loop()
+        await schd._main_loop()  # runahead moves on
+        await schd._main_loop()  # 2003/a can expire
         assert log_filter(regex=r'2003/a:waiting.*expired')
 
         # but 2004/a does not
