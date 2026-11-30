@@ -202,6 +202,8 @@ class TaskState:
             Automatically true until released by the scheduler.
         .is_updated (boolean):
             Has the status been updated since previous update?
+            WARNING: This does not account for "is_held" state changes
+            (which reflect a sort of external state - toggled by the user).
         .kill_failed (boolean):
             Has a job kill attempt failed since previous status change?
         .outputs (cylc.flow.task_outputs.TaskOutputs):
@@ -234,11 +236,19 @@ class TaskState:
         "xtriggers",
     ]
 
-    def __init__(self, tdef, point, status, is_held):
+    def __init__(
+        self,
+        tdef,
+        point,
+        status,
+        is_held,
+        is_queued=False,
+        is_runahead=True,
+    ):
         self.status = status
         self.is_held = is_held
-        self.is_queued = False
-        self.is_runahead = True
+        self.is_queued = is_queued
+        self.is_runahead = is_runahead
         self.is_updated = False
         self.time_updated = None
 
@@ -405,33 +415,39 @@ class TaskState:
             return False
 
         current_status = (
-            self.status,
             self.is_held,
+            self.status,
             self.is_queued,
-            self.is_runahead
+            self.is_runahead,
         )
         requested_status = (
-            status if status is not None else self.status,
             is_held if is_held is not None else self.is_held,
+            status if status is not None else self.status,
             is_queued if is_queued is not None else self.is_queued,
-            is_runahead if is_runahead is not None else self.is_runahead
+            is_runahead if is_runahead is not None else self.is_runahead,
         )
         if current_status == requested_status:
             # no change - do nothing
             return False
 
         # perform the state change
-        self.status, self.is_held, self.is_queued, self.is_runahead = (
+        self.is_held, self.status, self.is_queued, self.is_runahead = (
             requested_status
         )
 
         self.time_updated = get_current_time_string()
-        self.is_updated = True
-        self.kill_failed = False
 
-        if status is None:
-            # NOTE: status is None if the task is being released
-            status = self.status
+        if any(
+            current != requested
+            for current, requested in zip(
+                current_status[1:], requested_status[1:]
+            )
+        ):
+            # NOTE: only set the "is_updated" flag if there were non-is_held
+            # state changes: https://github.com/cylc/cylc-flow/issues/7606
+            self.is_updated = True
+
+        self.kill_failed = False
 
         return True
 

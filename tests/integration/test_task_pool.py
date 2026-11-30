@@ -28,6 +28,7 @@ from typing import (
     Union,
     cast,
 )
+from unittest.mock import Mock
 
 import pytest
 from pytest import param
@@ -2485,3 +2486,113 @@ async def test_start_tasks_restart(flow, scheduler, start):
         # next foo should ignore pre start-task dependencies
         next_foo = one.pool._get_task_by_id('20150101T1200Z/foo')
         assert next_foo.state.prerequisites_all_satisfied()
+
+
+async def test_command_stall_interaction(
+    flow,
+    scheduler,
+    start,
+    log_filter,
+):
+    """User commands should reset the stall timeout, but not duplicate events.
+
+    * Any scheduler command should reset the stall timeout - i.e, any user
+      interaction will buy the user time to rectify the stall, irrespective of
+      whether it succeeds in installing the workflow.
+    * Scheduler commands should not unstall a workflow in of themselves - i.e,
+      workflows can only become unstalled as the result of task state / pool
+      changes (which may result from scheduler commands).
+    * Task "is_held" state is excluded from the workflow stall criteria - i.e,
+      in difference to the previous point, task state changes which affect only
+      the "is_held" state should not unstall a workflow.
+    """
+    id_ = flow(
+        {
+            'scheduler': {
+                'events': {
+                    'stall timeout': 'PT1M',
+                    'abort on stall timeout': 'False',
+                },
+            },
+            'scheduling': {
+                'graph': {
+                    'R1': 'a => b',
+                },
+            },
+            'runtime': {
+                'a': {'simulation': {'fail cycle points': 'all'}},
+            },
+        }
+    )
+    schd = scheduler(id_, paused_start=False)
+
+    # capture event handler calls
+    schd.run_event_handlers = Mock()
+
+    def check_events():
+        """Returns new run_event_handler calls since the last check."""
+        ret = [
+            event_call.args
+            for event_call in schd.run_event_handlers.call_args_list
+        ]
+        schd.run_event_handlers.reset_mock()
+        return ret
+
+    async def run_cmd(coro):
+        """Run a command through the scheduler.
+
+        WARNING:
+            Do NOT use "commands.run_cmd" for these tests!
+            We are testing interactions with the scheduler's command processing
+            so it is necessary to action commands via the main-loop.
+
+        """
+        await anext(coro)
+        schd.command_queue.put((
+            'uuid',
+            coro.__name__,
+            coro,
+        ))
+        await schd._main_loop()
+
+    async with start(schd):
+        # task event: 1/a fails -> scheduler stalls
+        await schd._main_loop()
+        assert schd.is_stalled
+        # stall timer started
+        assert len(log_filter(contains='stall timer starts NOW')) == 1
+        # stall event handler run
+        assert check_events() == [('stall', 'workflow stalled')]
+
+        # command: poll 1/a
+        await run_cmd(commands.poll_tasks(schd, ['1/a']))
+        assert schd.is_stalled is True  # still stalled
+        # stall timer is reset (any command resets the timer)
+        assert len(log_filter(contains='stall timer starts NOW')) == 2
+        # no duplicate stall event emitted (command hasn't changed pool state)
+        assert check_events() == []
+
+        # command: hold 1/a
+        # NOTE: is_held changes are excluded from stall checks
+        await run_cmd(commands.hold(schd, ['1/a']))
+        assert schd.is_stalled is True  # still stalled
+        # stall timer is reset (any command resets the timer)
+        assert len(log_filter(contains='stall timer starts NOW')) == 3
+        # no duplicate stall event emitted (command hasn't changed pool state)
+        assert check_events() == []
+
+        # command: release 1/a
+        # NOTE: is_held changes are excluded from stall checks
+        await run_cmd(commands.release(schd, ['1/a']))
+        assert schd.is_stalled is True  # still stalled
+        # stall timer is reset (any command resets the timer)
+        assert len(log_filter(contains='stall timer starts NOW')) == 4
+        # no duplicate stall event emitted (command hasn't changed pool state)
+        assert check_events() == []
+
+        # command: set 1/a
+        await run_cmd(commands.set_prereqs_and_outputs(schd, ['1/a'], ['1']))
+        assert schd.is_stalled is False  # unstalled!
+        assert len(log_filter(contains='stall timer stopped')) == 1
+        # no stall event emitted (workflow isn't stalled!)
+        assert check_events() == []
