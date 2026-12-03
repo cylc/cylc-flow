@@ -705,7 +705,9 @@ class TaskJobManager:
             get_host_from_platform(itask.platform, bad_hosts=self.bad_hosts)
             self.kill_task_jobs(itask)
 
-    def _kill_task_job_callback(self, itask, cmd_ctx, line):
+    def _kill_task_job_callback(
+        self, itask: 'TaskProxy', cmd_ctx: 'SubProcContext', line: str
+    ) -> None:
         """Helper for _kill_task_jobs_callback, on one task job."""
         ctx = SubProcContext(self.JOBS_KILL, None)
         ctx.out = line

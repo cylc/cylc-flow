@@ -21,12 +21,12 @@ from collections import deque
 from contextlib import suppress
 import logging
 import os
-import shlex
 from pathlib import Path
 from queue import (
     Empty,
     Queue,
 )
+import shlex
 from shlex import quote
 import signal
 from subprocess import (
@@ -80,8 +80,8 @@ from cylc.flow.exceptions import (
     CommandFailedError,
     CylcError,
     InputError,
-    WorkflowConfigError,
     PlatformLookupError,
+    WorkflowConfigError,
 )
 import cylc.flow.flags
 from cylc.flow.flow_mgr import (
@@ -116,8 +116,8 @@ from cylc.flow.main_loop.health_check import HealthCheckFailed
 from cylc.flow.network import API
 from cylc.flow.network.authentication import key_housekeeping
 from cylc.flow.network.server import WorkflowRuntimeServer
-from cylc.flow.parsec.exceptions import ParsecError
 from cylc.flow.parsec.OrderedDict import DictTree
+from cylc.flow.parsec.exceptions import ParsecError
 from cylc.flow.parsec.validate import DurationFloat
 from cylc.flow.pathutil import (
     get_workflow_name_from_id,
@@ -939,7 +939,7 @@ class Scheduler:
         missing_orphan_platform_names: set[str] = set()
 
         # active tasks removed by restart which *can* and *should* be killed
-        orphans_to_kill: 'list[TaskProxy]' = []
+        orphans_to_kill: list[TaskProxy] = []
 
         for (
             cycle,
@@ -1011,7 +1011,7 @@ class Scheduler:
 
     def handle_graph_change(
         self,
-        cause: Literal['reload'] | Literal['restart'],
+        cause: Literal['reload', 'restart'],
         orphan_itasks: 'Iterable[TaskProxy]',
         added_tasks: 'Collection[str] | None' = None,
     ) -> None:
@@ -1533,7 +1533,7 @@ class Scheduler:
             submission).
 
         """
-        pre_prep_tasks: Set['TaskProxy'] = set()
+        pre_prep_tasks: set[TaskProxy] = set()
         if (
             not self.stop_mode
             and self.auto_restart_time is None
