@@ -464,7 +464,7 @@ def get_event_handler_data(task_cfg, workflow_cfg):
     return handler_data
 
 
-class TaskEventsManager():
+class TaskEventsManager:
     """Task events manager.
 
     This class does the following:
@@ -696,12 +696,12 @@ class TaskEventsManager():
     def process_message(
         self,
         itask: 'TaskProxy',
-        severity: Union[str, int],
+        severity: str | int,
         message: str,
-        event_time: Optional[str] = None,
+        event_time: str | None = None,
         flag: str = FLAG_INTERNAL,
-        submit_num: Optional[int] = None,
-        forced: bool = False
+        submit_num: int | None = None,
+        forced: bool = False,
     ) -> None:
         """Parse a task message and update task state.
 
@@ -743,11 +743,6 @@ class TaskEventsManager():
                 If this message is due to manual completion or not (cylc set)
 
         """
-        # Useful debug but currently borks tests/f/cylc-message/02-multi.t:
-        # (It checks all log messages in debug mode, which is unhelpful).
-        # TODO: https://github.com/cylc/cylc-flow/issues/6857
-        # LOG.debug(f'Message {flag} for {itask}: "{message}"')
-
         # Log messages
         if event_time is None:
             event_time = get_current_time_string()
@@ -1237,7 +1232,7 @@ class TaskEventsManager():
             # Include relevant directories, all levels needed
             path = Path(os.sep, id_key.tokens.relative_id, '**')
             includes.update(
-                (str(p) for p in [path, *path.parents][:-1])
+                str(p) for p in [path, *path.parents][:-1]
             )
         cmd += ["--include=%s" % (include) for include in sorted(includes)]
         cmd.append("--exclude=/**")  # exclude everything else
