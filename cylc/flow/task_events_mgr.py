@@ -122,6 +122,7 @@ from cylc.flow.task_state import (
     TASK_STATUS_SUCCEEDED,
     TASK_STATUS_WAITING,
     TASK_STATUSES_ACTIVE,
+    TASK_STATUSES_FINAL,
 )
 from cylc.flow.wallclock import (
     get_current_time_string,
@@ -701,7 +702,7 @@ class TaskEventsManager():
         flag: str = FLAG_INTERNAL,
         submit_num: Optional[int] = None,
         forced: bool = False
-    ) -> bool:
+    ) -> None:
         """Parse a task message and update task state.
 
         Incoming, e.g. "succeeded at <TIME>", may be from task job or polling.
@@ -741,10 +742,6 @@ class TaskEventsManager():
             forced:
                 If this message is due to manual completion or not (cylc set)
 
-        Return:
-            False: in normal circumstances.
-            True: if polling is required to confirm a reversal of status.
-
         """
         # Useful debug but currently borks tests/f/cylc-message/02-multi.t:
         # (It checks all log messages in debug mode, which is unhelpful).
@@ -766,7 +763,7 @@ class TaskEventsManager():
         if not self._process_message_check(
             itask, severity, message, event_time, flag, submit_num, forced
         ):
-            return False
+            return
 
         if not forced:
             # always update the workflow state summary for latest message
@@ -807,11 +804,8 @@ class TaskEventsManager():
             )
 
         if message == self.EVENT_STARTED:
-            if flag == self.FLAG_RECEIVED and itask.state.is_gt(
-                TASK_STATUS_RUNNING
-            ):
-                # Already running.
-                return True
+            if itask.state.is_gt(TASK_STATUS_RUNNING):
+                return
             self._process_message_started(itask, event_time, forced)
             self.spawn_children(itask, TASK_OUTPUT_STARTED, forced)
 
@@ -824,11 +818,9 @@ class TaskEventsManager():
             self.spawn_children(itask, TASK_OUTPUT_EXPIRED, forced)
 
         elif task_output == self.EVENT_FAILED:
-            if flag == self.FLAG_RECEIVED and itask.state.is_gt(
-                TASK_STATUS_FAILED
-            ):
-                # Already failed.
-                return True
+            if (not forced) and itask.state(*TASK_STATUSES_FINAL):
+                # Already in a final state
+                return
             msg = self.JOB_FAILED
             if run_signal is not None:
                 # Task received signal or aborted.
@@ -850,22 +842,16 @@ class TaskEventsManager():
                 self.spawn_children(itask, TASK_OUTPUT_FAILED, forced)
 
         elif message == self.EVENT_SUBMIT_FAILED:
-            if flag == self.FLAG_RECEIVED and itask.state.is_gt(
-                TASK_STATUS_SUBMIT_FAILED
-            ):
-                # Already submit-failed
-                return True
+            if (not forced) and itask.state.is_gt(TASK_STATUS_SUBMIT_FAILED):
+                return
             if forced or self._process_message_submit_failed(
                 itask, event_time
             ):
                 self.spawn_children(itask, TASK_OUTPUT_SUBMIT_FAILED, forced)
 
         elif message == self.EVENT_SUBMITTED:
-            if flag == self.FLAG_RECEIVED and itask.state.is_gte(
-                TASK_STATUS_SUBMITTED
-            ):
-                # Already submitted.
-                return True
+            if itask.state.is_gte(TASK_STATUS_SUBMITTED):
+                return
             if not forced:
                 # `cylc set --out submitted` only spawns children; it doesn't
                 # affect task state or anything else.
@@ -912,8 +898,6 @@ class TaskEventsManager():
         if lseverity in self.NON_UNIQUE_EVENTS:
             itask.non_unique_events.update({lseverity: 1})
             self.setup_event_handlers(itask, lseverity, message)
-
-        return False
 
     def _process_message_check(
         self,

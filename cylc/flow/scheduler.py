@@ -142,6 +142,7 @@ from cylc.flow.run_modes.simulation import sim_time_check
 from cylc.flow.subprocpool import SubProcPool
 from cylc.flow.task_events_mgr import TaskEventsManager
 from cylc.flow.task_job_mgr import TaskJobManager
+from cylc.flow.task_outputs import TASK_OUTPUT_FAILED
 from cylc.flow.task_pool import TaskPool
 from cylc.flow.task_remote_mgr import (
     REMOTE_FILE_INSTALL_255,
@@ -152,7 +153,6 @@ from cylc.flow.task_remote_mgr import (
     REMOTE_INIT_FAILED,
 )
 from cylc.flow.task_state import (
-    TASK_STATUS_FAILED,
     TASK_STATUS_PREPARING,
     TASK_STATUS_RUNNING,
     TASK_STATUS_SUBMITTED,
@@ -1154,25 +1154,21 @@ class Scheduler:
             task_id = task_msg.job_id.duplicate(job=None).relative_id
             messages.setdefault(task_id, []).append(task_msg)
 
-        unprocessed_messages: List[TaskMsg] = []
-        # Poll tasks for which messages caused a backward state change.
-        to_poll_tasks: List[TaskProxy] = []
+        unprocessed_messages: list[TaskMsg] = []
         for task_id, message_items in messages.items():
             itask = self.pool._get_task_by_id(task_id)
             if itask is None:
                 unprocessed_messages.extend(message_items)
                 continue
-            should_poll = False
             for tm in message_items:
-                if self.task_events_mgr.process_message(
-                    itask, tm.severity, tm.message, tm.event_time,
-                    self.task_events_mgr.FLAG_RECEIVED, tm.job_id.submit_num
-                ):
-                    should_poll = True
-            if should_poll:
-                to_poll_tasks.append(itask)
-        if to_poll_tasks:
-            self.task_job_mgr.poll_task_jobs(to_poll_tasks)
+                self.task_events_mgr.process_message(
+                    itask,
+                    tm.severity,
+                    tm.message,
+                    tm.event_time,
+                    self.task_events_mgr.FLAG_RECEIVED,
+                    tm.job_id.submit_num,
+                )
 
         # Remaining unprocessed messages have no corresponding task proxy.
         # For example, if I manually set a running task to succeeded, the
@@ -1261,9 +1257,8 @@ class Scheduler:
             taskdef.
 
         """
-        jobless = self.get_run_mode() == RunMode.SIMULATION
-        to_kill: List[TaskProxy] = []
-        unkillable: List[TaskProxy] = []
+        to_kill: list[TaskProxy] = []
+        unkillable: list[TaskProxy] = []
         for itask in itasks:
             if not itask.state(TASK_STATUS_PREPARING, *TASK_STATUSES_ACTIVE):
                 unkillable.append(itask)
@@ -1273,19 +1268,24 @@ class Scheduler:
                 self.task_job_mgr.kill_prep_task(itask)
             else:
                 to_kill.append(itask)
-                if jobless:
-                    # Directly set failed in sim mode:
-                    self.task_events_mgr.process_message(
-                        itask, 'CRITICAL', TASK_STATUS_FAILED,
-                        flag=self.task_events_mgr.FLAG_RECEIVED
-                    )
+
         if warn and unkillable:
             LOG.warning(
                 "Tasks not killable: "
                 f"{', '.join(sorted(t.identity for t in unkillable))}"
             )
-        if to_kill and not jobless:
-            self.task_job_mgr.kill_task_jobs(to_kill)
+
+        if self.get_run_mode() == RunMode.SIMULATION:
+            for itask in to_kill:
+                self.task_events_mgr.process_message(
+                    itask,
+                    'CRITICAL',
+                    self.task_events_mgr.EVENT_SUBMIT_FAILED
+                    if itask.state(TASK_STATUS_SUBMITTED)
+                    else TASK_OUTPUT_FAILED,
+                )
+        else:
+            self.task_job_mgr.kill_task_jobs(*to_kill)
 
         return len(unkillable)
 

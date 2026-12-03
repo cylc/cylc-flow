@@ -244,6 +244,17 @@ showcontent = true
 line-length = 79
 target-version = "py312"
 
+[tool.ruff.lint]
+# Allow ruff to automatically fix these lint issues:
+extend-select = [
+    "E302", # blank lines between top level functions/classes
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "RUF018", # walrus assignment inside assert statement
+]
+
 [tool.ruff.format]
 quote-style = "preserve"
 

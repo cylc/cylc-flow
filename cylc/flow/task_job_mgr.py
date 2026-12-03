@@ -204,10 +204,10 @@ class TaskJobManager:
         if poll_tasks:
             self.poll_task_jobs(poll_tasks)
 
-    def kill_task_jobs(
-        self, itasks: 'Iterable[TaskProxy]'
-    ) -> None:
+    def kill_task_jobs(self, *itasks: 'TaskProxy') -> None:
         """Issue the command to kill jobs of active tasks."""
+        if not itasks:
+            return
         self._run_job_cmd(
             self.JOBS_KILL,
             itasks,
@@ -703,7 +703,7 @@ class TaskJobManager:
         with suppress(NoHostsError):
             # if there is another host to kill on, try again, otherwise fail
             get_host_from_platform(itask.platform, bad_hosts=self.bad_hosts)
-            self.kill_task_jobs([itask])
+            self.kill_task_jobs(itask)
 
     def _kill_task_job_callback(self, itask, cmd_ctx, line):
         """Helper for _kill_task_jobs_callback, on one task job."""
