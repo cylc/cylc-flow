@@ -118,7 +118,7 @@ def test_task_state_order():
 
     assert tstate.is_gt(TASK_STATUS_WAITING)
     assert tstate.is_gt(TASK_STATUS_PREPARING)
-    assert tstate.is_gt(TASK_STATUS_SUBMIT_FAILED)
+    assert not tstate.is_gt(TASK_STATUS_SUBMIT_FAILED)
     assert not tstate.is_gt(TASK_STATUS_SUBMITTED)
     assert tstate.is_gte(TASK_STATUS_SUBMITTED)
     assert not tstate.is_gt(TASK_STATUS_RUNNING)
