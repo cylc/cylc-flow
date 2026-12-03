@@ -340,6 +340,15 @@ class BaseResolvers(metaclass=ABCMeta):  # noqa: SIM119
              for flow in await self.get_workflows_data(args)],
             args)
 
+    async def get_workflow_total_cpu_time(
+        self, workflow: Tokens
+    ) -> Optional[int]:
+        """Return the total CPU time (ms) of all jobs in a workflow.
+
+        Not available from the scheduler; the UI Server overrides this.
+        """
+        return None
+
     # nodes
     def get_node_state(self, node, node_type):
         """Return state, from node or data-store."""

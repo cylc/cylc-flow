@@ -159,6 +159,23 @@ async def test_workflows(harness):
     }
 
 
+async def test_workflow_total_cpu_time(harness):
+    """totalCpuTime is not available from the scheduler (UIS only)."""
+    schd, client, w_tokens = harness
+    ret = await client.async_request(
+        'graphql',
+        {'request_string': 'query { workflows { id totalCpuTime } }'}
+    )
+    assert ret == {
+        'workflows': [
+            {
+                'id': f'{w_tokens}',
+                'totalCpuTime': None,
+            }
+        ]
+    }
+
+
 async def test_tasks(harness):
     schd, client, w_tokens = harness
 

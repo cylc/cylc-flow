@@ -572,6 +572,14 @@ def resolve_json_dump(root, info, **args):
     return json.loads(field)
 
 
+async def resolve_workflow_total_cpu_time(
+    root, info: 'GraphQLResolveInfo', **args
+) -> Optional[int]:
+    """Resolve the total CPU time of all jobs in a workflow."""
+    resolvers = get_resolvers(info)
+    return await resolvers.get_workflow_total_cpu_time(Tokens(root.id))
+
+
 def resolve_mapping_to_list(root, info, **args):
     field = getattr(root, to_snake_case(info.field_name), {}) or {}
     mapping = {
@@ -855,6 +863,15 @@ class Workflow(ObjectType):
             messages. It is down to the client to store / preserve previous
             records.
         '''),
+    )
+    total_cpu_time = Int(
+        description=sstrip('''
+            Total CPU time (in milliseconds) of all jobs in the workflow.
+
+            Only available via the Cylc UI Server, which reads this from the
+            workflow database. Null if no jobs have reported CPU time.
+        '''),
+        resolver=resolve_workflow_total_cpu_time,
     )
 
 
