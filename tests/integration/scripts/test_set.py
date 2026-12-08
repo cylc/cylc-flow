@@ -55,6 +55,7 @@ from cylc.flow.task_state import (
     TASK_STATUS_PREPARING,
     TASK_STATUS_SUCCEEDED,
     TASK_STATUS_WAITING,
+    TASK_STATUSES_FINAL,
 )
 from cylc.flow.wallclock import get_current_time_string
 
@@ -356,17 +357,18 @@ async def test_set_failed_but_job_succeeds(one: Scheduler, start, db_select):
 
     NB we might wish to revisit this behaviour, but note if a user doesn't
     want this to happen they ought to have killed the task rather than set
-    it to failed.
+    it to failed. See https://github.com/cylc/cylc-flow/issues/7617.
     """
     async with start(one):
         itask = one.pool.get_tasks()[0]
         one.submit_task_jobs([itask])
+        assert not itask.state(*TASK_STATUSES_FINAL)
         await run_cmd(
             set_prereqs_and_outputs(
                 one, [itask.identity], [], [TASK_OUTPUT_FAILED]
             )
         )
-        assert itask.state(TASK_STATUS_FAILED)
+        assert itask.state.status == TASK_STATUS_FAILED
 
         # Then, simulate the actual job succeeding:
         one.task_events_mgr.process_message(
@@ -376,7 +378,9 @@ async def test_set_failed_but_job_succeeds(one: Scheduler, start, db_select):
             flag=one.task_events_mgr.FLAG_RECEIVED,
             event_time=(time_run_exit := get_current_time_string()),
         )
-        assert itask.state(TASK_STATUS_SUCCEEDED)
+        assert itask.state.status == TASK_STATUS_SUCCEEDED
+        # NOTE: Even if we revisit the behaviour above (as mentioned in
+        # docstring), the job info should definitely still be updated:
         assert db_select(
             one, True, 'task_jobs', 'run_status', 'time_run_exit'
         ) == [(0, time_run_exit)]
@@ -392,10 +396,13 @@ async def test_job_succeeds_then_set_failed(one: Scheduler, start, db_select):
 
         itask = one.pool.get_tasks()[0]
         one.submit_task_jobs([itask])
+        assert not itask.state(*TASK_STATUSES_FINAL)
         one.task_events_mgr.process_message(
             itask, logging.INFO, TASK_OUTPUT_SUCCEEDED
         )
         assert itask.state.status == TASK_STATUS_SUCCEEDED
+        # Check it's still in the pool:
+        assert one.pool.get_task_ids() == {itask.tokens.relative_id}
 
         await run_cmd(
             set_prereqs_and_outputs(
