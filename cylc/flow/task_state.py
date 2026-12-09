@@ -202,6 +202,8 @@ class TaskState:
             Automatically true until released by the scheduler.
         .is_updated (boolean):
             Has the status been updated since previous update?
+            WARNING: This does not account for "is_held" state changes
+            (which reflect a sort of external state - toggled by the user).
         .kill_failed (boolean):
             Has a job kill attempt failed since previous status change?
         .outputs (cylc.flow.task_outputs.TaskOutputs):
@@ -234,11 +236,19 @@ class TaskState:
         "xtriggers",
     ]
 
-    def __init__(self, tdef, point, status, is_held):
+    def __init__(
+        self,
+        tdef,
+        point,
+        status,
+        is_held,
+        is_queued=False,
+        is_runahead=True,
+    ):
         self.status = status
         self.is_held = is_held
-        self.is_queued = False
-        self.is_runahead = True
+        self.is_queued = is_queued
+        self.is_runahead = is_runahead
         self.is_updated = False
         self.time_updated = None
 
@@ -380,58 +390,57 @@ class TaskState:
         )
 
     def reset(
-        self, status=None, is_held=None, is_queued=None, is_runahead=None,
-        forced=False
+        self,
+        status: str | None = None,
+        is_held: bool | None = None,
+        is_queued: bool | None = None,
+        is_runahead: bool | None = None,
+        forced: bool = False,
     ):
         """Change status.
 
         Args:
-            status (str):
+            status:
                 Task status to reset to or None to leave the status unchanged.
-            is_held (bool):
-                Set the task to be held or not, or None to leave this property
+            is_held:
+                Mark the task as held or not, or None to leave unchanged.
+            is_queued:
+                Mark the task as queued or not, or None to leave unchanged.
+            is_runahead:
+                Mark the task as runahead limited or not, or None to leave
                 unchanged.
-            forced (bool):
+            forced:
                 If called as a result of a forced change (via "cylc set")
 
         Returns:
-            Whether state changed or not (bool)
+            Whether state changed or not
 
         """
-        req = status
-
-        if forced and req in [TASK_STATUS_SUBMITTED, TASK_STATUS_RUNNING]:
+        if forced and status in {TASK_STATUS_SUBMITTED, TASK_STATUS_RUNNING}:
             # Can't force change to an active state because there's no job.
             return False
 
-        current_status = (
-            self.status,
-            self.is_held,
-            self.is_queued,
-            self.is_runahead
-        )
-        requested_status = (
-            status if status is not None else self.status,
-            is_held if is_held is not None else self.is_held,
-            is_queued if is_queued is not None else self.is_queued,
-            is_runahead if is_runahead is not None else self.is_runahead
-        )
-        if current_status == requested_status:
-            # no change - do nothing
+        changed = False
+        if is_held not in {self.is_held, None}:
+            self.is_held = is_held
+            changed = True
+        # NOTE: only set the "is_updated" flag if there were non-is_held
+        # state changes: https://github.com/cylc/cylc-flow/issues/7606
+        if status not in {self.status, None}:
+            self.status = status
+            changed = self.is_updated = True
+        if is_queued not in {self.is_queued, None}:
+            self.is_queued = is_queued
+            changed = self.is_updated = True
+        if is_runahead not in {self.is_runahead, None}:
+            self.is_runahead = is_runahead
+            changed = self.is_updated = True
+
+        if not changed:
             return False
 
-        # perform the state change
-        self.status, self.is_held, self.is_queued, self.is_runahead = (
-            requested_status
-        )
-
         self.time_updated = get_current_time_string()
-        self.is_updated = True
         self.kill_failed = False
-
-        if status is None:
-            # NOTE: status is None if the task is being released
-            status = self.status
 
         return True
 
