@@ -43,10 +43,10 @@ jobs:
         python-version: '3.x'
 
     - name: Get the version number
-      uses: cylc/release-actions/stage-2/get-version-from-pr@v1
+      uses: cylc/release-actions/stage-2/get-version-from-pr@v2
 
     - name: Build
-      uses: cylc/release-actions/build-python-package@v1
+      uses: cylc/release-actions/build-python-package@v2
 
     - name: Publish distribution to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
@@ -58,7 +58,7 @@ jobs:
 
     - name: Publish GitHub release
       id: create-release
-      uses: cylc/release-actions/create-release@v1
+      uses: cylc/release-actions/create-release@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
@@ -75,14 +75,14 @@ jobs:
 
     - name: Comment on the release PR with the results & next steps
       if: always()
-      uses: cylc/release-actions/stage-2/comment-on-pr@v1
+      uses: cylc/release-actions/stage-2/comment-on-pr@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         release-url: ${{ steps.create-release.outputs.html_url }}
 
     - name: Bump dev version
-      uses: cylc/release-actions/stage-2/bump-dev-version@v1
+      uses: cylc/release-actions/stage-2/bump-dev-version@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:

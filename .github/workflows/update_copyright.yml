@@ -15,10 +15,10 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Configure git
-      uses: cylc/release-actions/configure-git@v1
+      uses: cylc/release-actions/configure-git@v2
 
     - name: Checkout PR branch
-      uses: cylc/release-actions/checkout-copyright-branch@v1
+      uses: cylc/release-actions/checkout-copyright-branch@v2
 
     - name: Update copyright year
       env:
@@ -37,7 +37,7 @@ jobs:
         git push
 
     - name: Create pull request
-      uses: cylc/release-actions/create-pr@v1
+      uses: cylc/release-actions/create-pr@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:

@@ -64,10 +64,10 @@ jobs:
           pip install -e ."[all]"
 
       - name: Patch DNS
-        uses: cylc/release-actions/patch-dns@v1
+        uses: cylc/release-actions/patch-dns@v2
 
       - name: Configure git  # Needed by the odd test
-        uses: cylc/release-actions/configure-git@v1
+        uses: cylc/release-actions/configure-git@v2
 
       # Useful debug info:
       - name: Pip list
@@ -152,7 +152,7 @@ jobs:
           run: mypy
 
         - name: Towncrier - draft changelog
-          uses: cylc/release-actions/towncrier-draft@v1
+          uses: cylc/release-actions/towncrier-draft@v2
 
   linkcheck:
     needs: lint

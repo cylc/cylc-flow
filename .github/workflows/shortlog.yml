@@ -22,4 +22,4 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Check CONTRIBUTING.md
-        uses: cylc/release-actions/check-shortlog@v1
+        uses: cylc/release-actions/check-shortlog@v2
