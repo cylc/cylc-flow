@@ -68,7 +68,7 @@ Quick summary of major changes:
 
 ### Citations & Publications
 
-[![DOI](https://zenodo.org/badge/1836229.svg)](https://zenodo.org/badge/latestdoi/1836229)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24107177.svg)](https://doi.org/10.5281/zenodo.24107177)
 [![JOSS](http://joss.theoj.org/papers/10.21105/joss.00737/status.svg)](https://doi.org/10.21105/joss.00737)
 [![CISE](https://img.shields.io/website/https/ieeexplore.ieee.org/document/8675433.svg?color=orange&label=CISE&up_message=10.1109%2FMCSE.2019.2906593)](https://ieeexplore.ieee.org/document/8675433)
 
