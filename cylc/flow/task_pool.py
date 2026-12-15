@@ -641,8 +641,7 @@ class TaskPool:
                 sat[
                     (prereq_cycle, prereq_name, prereq_output_msg)
                 ] = satisfied if satisfied != '0' else False
-                LOG.info(f"restart task?: {cycle}, {name}, {flow_nums}")
-                LOG.info(f"restartPRE?: {prereq_name} {satisfied}")
+
             for itask_prereq in itask.state.prerequisites:
                 for key in itask_prereq:
                     if key in sat:
@@ -1663,7 +1662,6 @@ class TaskPool:
                 # itask never ran before in its assigned flows
                 self.db_add_new_flow_rows(itask)
 
-
     def spawn_task(
         self,
         name: str,
@@ -1687,7 +1685,6 @@ class TaskPool:
         Otherwise, spawn the task and load any completed outputs.
 
         """
-        """FIND SCOTTPRE"""
         submit_num, prev_status, prev_flow_wait = (
             self._get_task_history(name, point, flow_nums)
         )

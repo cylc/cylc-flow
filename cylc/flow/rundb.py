@@ -1018,41 +1018,6 @@ class CylcWorkflowDAO:
         stmt_args = [cycle, name, flow_nums]
         return list(self.connect().execute(stmt, stmt_args))
 
-    def select_task_prerequisites_succeeded(
-        self, name: str, flow_nums: str
-    ) -> List[Tuple[str, str, str, str]]:
-        """Return prerequisites of a task of the given name & cycle point."""
-        stmt = rf"""
-            SELECT
-                prereq_name,
-                prereq_cycle,
-                prereq_output,
-                satisfied
-            FROM
-                {self.TABLE_TASK_PREREQUISITES}
-            WHERE
-                name == ? AND
-                flow_nums == ?
-        """  # nosec B608 (table name is code constant)
-        stmt_args = [name, flow_nums]
-        return list(self.connect().execute(stmt, stmt_args))
-
-    def select_task_prerequisites_all(self) -> List[Tuple[str, str,str, str, str, str]]:
-            """Return prerequisites of a task of the given name & cycle point."""
-            stmt = rf"""
-                SELECT
-                    cycle,
-                    name,
-                    prereq_name,
-                    prereq_cycle,
-                    prereq_output,
-                    satisfied
-                FROM
-                    {self.TABLE_TASK_PREREQUISITES}
-            """  # nosec B608 (table name is code constant)
-            #stmt_args = [name, flow_nums]
-            return list(self.connect().execute(stmt))
-
     def select_tasks_to_hold(self) -> List[Tuple[str, str]]:
         """Return all tasks to hold stored in the DB."""
         stmt = rf'''
