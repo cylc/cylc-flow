@@ -78,7 +78,7 @@ else
 fi
 contains_ok 'log.edited' <<__LOG__
 + stop clock time = ${CLOCKTIME} (${CLOCKTIMESTR})
-Wall clock stop time reached: ${CLOCKTIMESTR}
+Wall-clock stop time reached: ${CLOCKTIMESTR}
 __LOG__
 
 for i in {01..10}; do
