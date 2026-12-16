@@ -299,9 +299,6 @@ def parse_domain(domain: str):
 
 
 def generate_html_map(filename, template_file, data, domain, resolution):
-    # Insert Leaflet into the page (if it is next to the template) so the map
-    # works offline, e.g. in Cylc Review. Otherwise the template loads it
-    # from the internet.
     leaflet = {}
     for ext in ('css', 'js'):
         with suppress(FileNotFoundError):
