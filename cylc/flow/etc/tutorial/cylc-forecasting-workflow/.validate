@@ -20,6 +20,26 @@ set -eux
 FLOW_NAME="$(< /dev/urandom tr -dc A-Za-z | head -c6)"
 cylc lint .
 cylc install --workflow-name "$FLOW_NAME" --no-run-name
+
+# Test get-observations falls back to the canned data when the live data is
+# unavailable (forced here via an unreachable proxy).
+RUN_DIR="${HOME}/cylc-run/${FLOW_NAME}"
+mkdir "${RUN_DIR}/test-canned-observations"
+(
+    cd "${RUN_DIR}/test-canned-observations"
+    env \
+        https_proxy=http://127.0.0.1:9 \
+        HTTPS_PROXY=http://127.0.0.1:9 \
+        no_proxy= \
+        NO_PROXY= \
+        CYLC_TASK_CYCLE_POINT=20000101T0000Z \
+        CYLC_WORKFLOW_RUN_DIR="$RUN_DIR" \
+        SITE_ID=3772 \
+        PYTHONPATH="${RUN_DIR}/lib/python" \
+        "${RUN_DIR}/bin/get-observations" 2>err || { cat err >&2; exit 1; }
+    grep -q 'Falling back to canned observations' err
+    [[ "$(< wind.csv)" == '51.47922, -0.45061, 320, 22.67' ]]
+)
 cylc validate --check-circular --icp=2000 "$FLOW_NAME"
 cylc play --no-detach --abort-if-any-task-fails "$FLOW_NAME"
 cylc clean "$FLOW_NAME"

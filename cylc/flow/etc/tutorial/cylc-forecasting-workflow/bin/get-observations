@@ -28,39 +28,27 @@ Environment Variables:
     SITE_ID: The four digit WMO (World Meteorological Organization)
     site code identifying the weather station we are to fetch results for.
 
+If the live observations cannot be fetched, the canned observations in
+etc/canned-observations.csv are used instead so that the tutorial still works.
+
 """
 
 from pathlib import Path
 from datetime import datetime
-import json
+import math
 import os
 import re
+import sys
 
 import requests
 
 import util
 
 
-# Compass bearings for ordinate directions.
-# NOTE: We measure direction by where the winds have come from!
-ORDINATES = {
-    'N': '180',
-    'NNE': '202.5',
-    'NE': '225',
-    'ENE': '247.5',
-    'E': '270',
-    'ESE': '292.9',
-    'SE': '315',
-    'SSE': '337.5',
-    'S': '0',
-    'SSW': '22.5',
-    'SW': '45',
-    'WSW': '67.5',
-    'W': '90',
-    'WNW': '112.5',
-    'NW': '135',
-    'NNW': '157.5'
-}
+OGIMET_TIMEOUT = 30  # seconds
+# The number of stations to try before giving up on the live data.
+MAX_SITES = 5
+
 
 class Meteorology:
     """
@@ -107,26 +95,11 @@ class Meteorology:
 
 
 class NoDataException(Exception):
-    ...
+    """The weather station did not report any wind observations."""
 
 
-def get_archived_data(site_id, time):
-    """Return archived weather data from the workflow directory."""
-    print(
-        [os.environ['CYLC_WORKFLOW_RUN_DIR'], 'data', time, site_id + '.json']
-    )
-    path = os.path.join(
-        os.environ['CYLC_WORKFLOW_RUN_DIR'], 'data', time, site_id + '.json')
-    print('Opening File: %s' % path)
-    return json.load(open(path, 'r'))['SiteRep']['DV']['Location']
-
-
-def extract_observations(data):
-    """Extract the relevant observations from the weather data."""
-    return [data['lon'],
-            data['lat'],
-            ORDINATES[data['Period']['Rep']['D']],
-            data['Period']['Rep']['S']]
+class ServiceError(Exception):
+    """The observation service did not return a valid response."""
 
 
 def reference_lat_long(site_id):
@@ -157,12 +130,20 @@ def synop_grab(site_id, time):
         f'https://www.ogimet.com/cgi-bin/getsynop?block={int(site_id):05d}'
         f'&begin={time}&end={time}'
     )
-    req = requests.get(url)
+    req = requests.get(url, timeout=OGIMET_TIMEOUT)
     print(f'Requests Returned: {req.text}')
 
     if req.status_code != 200:
-        # If request has failed return False.
-        raise NoDataException(f'Request for data Failed for {url}')
+        raise ServiceError(
+            f'Request for data failed ({req.status_code}) for {url}')
+
+    if not req.text.strip():
+        # An empty response means the station did not report at this time.
+        raise NoDataException(f'No report from site {site_id} at {time}')
+
+    report = re.search(f'^{int(site_id):05d},.*', req.text, re.MULTILINE)
+    if not report:
+        raise ServiceError(f'Unexpected response from {url}: {req.text}')
 
     # See https://allaboutweather.tripod.com/synopcode.htm for an explanation
     # of what this regex is looking for: Synopcode dd and ff
@@ -170,11 +151,11 @@ def synop_grab(site_id, time):
         r'AAXX [\d\/]{5} [\d\/]{5} [\d\/]{5} [\d\/]'
         r'(?P<direction>\d\d)(?P<speed>\d\d) 1'
     )
-    try:
-        data = regex_wind.search(req.text).groupdict()
-    except AttributeError:
+    wind = regex_wind.search(report.group())
+    if not wind:
         raise NoDataException(
-            f'Request for data failed, raw request was {req.text}')
+            f'No wind observations in report {report.group()}')
+    data = wind.groupdict()
 
     # * Parse the direction from 10's of degrees to degrees
     # * Convert direction from to direction it's blowing to
@@ -210,26 +191,68 @@ def get_nearby_site(site_id, badsites):
     return int(result[0]), dist
 
 
+def get_live_observations(site_id, cycle_point):
+    """Get observations for the site, or a nearby site if it did not report.
+
+    Raises:
+        NoDataException: If no nearby site reported.
+        ServiceError, requests.RequestException: If the service failed.
+
+    """
+    badsites = []
+    current_site = site_id
+    while True:
+        try:
+            return synop_grab(current_site, cycle_point)
+        except NoDataException as exc:
+            print(f'[INFO] {exc}')
+            badsites.append(f'{int(current_site):05d}')
+            if len(badsites) >= MAX_SITES:
+                raise NoDataException(
+                    f'No reports from the {MAX_SITES} nearest sites'
+                ) from None
+            current_site, dist = get_nearby_site(site_id, badsites)
+            if dist >= 1:
+                raise NoDataException('No nearby sites reported') from None
+
+
+def get_canned_observations(site_id):
+    """Get canned observations for the site, or the nearest canned site."""
+    src = Path(
+        os.environ['CYLC_WORKFLOW_RUN_DIR'], 'etc/canned-observations.csv')
+    canned = {}
+    for line in src.read_text().splitlines():
+        if line.strip() and not line.startswith('#'):
+            canned_id, direction, speed = (
+                field.strip() for field in line.split(','))
+            canned[canned_id] = (direction, speed)
+
+    lat, lon = reference_lat_long(site_id)
+    nearest = min(
+        canned,
+        key=lambda canned_id: math.dist(
+            (float(lat), float(lon)),
+            tuple(map(float, reference_lat_long(canned_id))),
+        ),
+    )
+    print(f'[INFO] Using canned observations from site {nearest}')
+    direction, speed = canned[nearest]
+    return [lat, lon, direction, speed]
+
+
 def main(site_id):
     cycle_point = os.environ['CYLC_TASK_CYCLE_POINT']
 
-    # Try to get the information from SYNOPS.
-    dist = 0.0
-    badsites = []
-    fails = True
-    obs = None
-    while dist < 1 and fails:
-        try:
-            obs = synop_grab(site_id, cycle_point)
-            fails = False
-        except NoDataException:
-            badsites.append(f'{int(site_id):05d}')
-            site_id, dist = get_nearby_site(site_id, badsites)
-
-    if obs is None:
-        print('Obs unavailable, falling back to archived data')
-        data = get_archived_data(site_id, cycle_point)
-        obs = extract_observations(data)
+    try:
+        obs = get_live_observations(site_id, cycle_point)
+    except Exception as exc:
+        # The live data is sometimes unavailable, rate limited or bad.
+        print(
+            f'[WARN] Could not use live observations: {exc!r}\n'
+            '[WARN] Falling back to canned observations',
+            file=sys.stderr,
+        )
+        obs = get_canned_observations(site_id)
 
     # Write observations.
     with open('wind.csv', 'w+') as data_file:
