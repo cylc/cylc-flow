@@ -42,7 +42,6 @@ import os
 import sys
 
 import h5py
-import numpy as np
 from pathlib import Path
 import urllib
 import requests   # noqa: F401 - required implicitly by urllib.
@@ -96,7 +95,7 @@ class Rainfall(object):
         """
         itt_x, itt_y = util.get_grid_coordinates(lng, lat, self.domain,
                                                  self.resolution)
-                    
+
         self.data[itt_y][itt_x].append(self.value_map(value))
 
     @staticmethod
@@ -151,7 +150,7 @@ def read_radar_data(filename):
     if data.shape != RADAR_GRID_SHAPE:
         raise ValueError(
             f'Radar data has shape {data.shape}, expected {RADAR_GRID_SHAPE}')
-    if not ((data != RADAR_NODATA) & np.isfinite(data)).any():
+    if not ((data >= 0) & (data < float('inf'))).any():
         raise ValueError('Radar data contains no valid values')
     return data
 
