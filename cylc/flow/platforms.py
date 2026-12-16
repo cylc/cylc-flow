@@ -47,6 +47,11 @@ from cylc.flow.run_modes import JOBLESS_MODES
 
 
 if TYPE_CHECKING:
+    from collections.abc import (
+        Callable,
+        Sequence,
+    )
+
     from cylc.flow.parsec.OrderedDict import OrderedDictWithDefaults
 
 UNKNOWN_TASK = 'unknown task'
@@ -72,7 +77,7 @@ SINGLE_HOST_JOB_RUNNERS = ['background', 'at']
 HOST_REC_COMMAND = re.compile(r'(`|\$\()\s*(.*)\s*([`)])$')
 PLATFORM_REC_COMMAND = re.compile(r'(\$\()\s*(.*)\s*(\))')
 
-HOST_SELECTION_METHODS = {
+HOST_SELECTION_METHODS: 'dict[str, Callable[[Sequence[str]], str]]' = {
     'definition order': lambda goodhosts: goodhosts[0],
     'random': random.choice
 }
