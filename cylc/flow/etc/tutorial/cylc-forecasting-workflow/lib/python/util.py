@@ -300,12 +300,12 @@ def parse_domain(domain: str):
 
 def generate_html_map(filename, template_file, data, domain, resolution):
     leaflet = {}
+    leaflet_dir = os.path.join(os.path.dirname(template_file), 'leaflet')
     for ext in ('css', 'js'):
-        with suppress(FileNotFoundError):
-            with open(os.path.join(
-                os.path.dirname(template_file), 'leaflet', f'leaflet.{ext}'
-            )) as leaflet_file:
-                leaflet[f'leaflet_{ext}'] = leaflet_file.read()
+        with suppress(FileNotFoundError), open(
+            os.path.join(leaflet_dir, f'leaflet.{ext}')
+        ) as leaflet_file:
+            leaflet[f'leaflet_{ext}'] = leaflet_file.read()
     with open(template_file, 'r') as template:  # noqa: SIM117
         with open(filename, 'w+') as html_file:
             html_file.write(jinja2.Template(template.read()).render(
