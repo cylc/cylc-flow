@@ -81,7 +81,20 @@ def git_source_repo(tmp_path_factory: TempPathFactory) -> Tuple[str, str]:
     """
     source_dir: Path = tmp_path_factory.getbasetemp() / 'git_repo'
     source_dir.mkdir()
-    subprocess.run(['git', 'init'], cwd=source_dir, check=True)
+    subprocess.run(
+        ['git', 'init', '--initial-branch=main'], cwd=source_dir, check=True
+    )
+    # Handle Git user not being set up.
+    subprocess.run(
+        ["git", "config", "--local", "user.name", "name"],
+        cwd=source_dir,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "config", "--local", "user.email", "name@example.com"],
+        cwd=source_dir,
+        check=True,
+    )
     flow_file = source_dir / 'flow.cylc'
     flow_file.write_text(BASIC_FLOW_1)
     subprocess.run(['git', 'add', '-A'], cwd=source_dir, check=True)

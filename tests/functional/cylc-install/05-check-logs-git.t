@@ -48,7 +48,10 @@ touch "${WORKFLOW}/test_file_in_workflow"
 touch test_file_outside_workflow
 
 # Initialize PWD as a git repo
-git init .
+git init --initial-branch=main
+# Handle Git user not being set up.
+git config --local user.name 'name'
+git config --local user.email 'name@example.com'
 git add .
 git commit -m "commit 0"
 
