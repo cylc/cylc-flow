@@ -72,6 +72,7 @@ from cylc.flow.task_outputs import (
     TASK_OUTPUT_EXPIRED,
     TASK_OUTPUT_FAILED,
     TASK_OUTPUT_SUCCEEDED,
+    FORCED_COMPLETION_MSG,
 )
 from cylc.flow.task_proxy import TaskProxy
 from cylc.flow.task_queues.independent import IndepQueueManager
@@ -531,7 +532,8 @@ class TaskPool:
                 )
                 return (
                     'satisfied from database'
-                    if output_msg in messages
+                    if (output_msg  in messages or
+                        FORCED_COMPLETION_MSG in messages)
                     else False
                 )
         else:

@@ -63,7 +63,6 @@ from cylc.flow.task_state import (
     TASK_STATUS_WAITING,
 )
 
-
 if TYPE_CHECKING:
     from cylc.flow.cycling import PointBase
     from cylc.flow.scheduler import Scheduler
@@ -2368,3 +2367,35 @@ async def test_start_tasks_restart(flow, scheduler, start):
         # next foo should ignore pre start-task dependencies
         next_foo = one.pool._get_task_by_id('20150101T1200Z/foo')
         assert next_foo.state.prerequisites_all_satisfied()
+
+
+async def test_prereq_check(flow, scheduler, start, complete):
+    """It should check any currently unsatisfied prerequisites DB entries.
+
+    See https://github.com/cylc/cylc-flow/issues/7156
+
+    """
+    cfg = {'scheduling': {
+                'initial cycle point': '1',
+                'graph': {
+                    'R1': '''
+                        one => two
+                    '''
+                }
+            }
+        }
+    id_ = flow(cfg)
+    one = scheduler(id_)
+    async with start(one):
+        one.pool.set_prereqs_and_outputs(
+            {itask.tokens for itask in one.pool.get_tasks()},
+            [TASK_STATUS_SUCCEEDED],
+            [],
+            flow=[]
+        )
+        await commands.run_cmd(
+                    commands.remove_tasks(one, ['1/two'], []))
+
+        a = one.pool.spawn_task('two', IntegerPoint('1'), {1})
+
+        assert a.prereqs_are_satisfied() is True

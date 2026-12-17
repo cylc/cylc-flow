@@ -893,6 +893,21 @@ class CylcWorkflowDAO:
         ):
             yield (outputs, deserialise_set(flow_nums))
 
+    def select_task_outputs_all(self) -> 'Iterator[tuple[str, str, FlowNums]]':
+        """Select task outputs for each flow.
+
+        Yields: (outputs_dict_str, flow_nums_set)
+        """
+        stmt = rf'''
+            SELECT
+                name, flow_nums,outputs
+            FROM
+                {self.TABLE_TASK_OUTPUTS}
+        '''  # nosec B608 (table name is code constant)
+        for name, flow_nums, outputs in self.connect().execute(
+            stmt):
+            yield (name, outputs, deserialise_set(flow_nums))
+
     def select_xtriggers_for_restart(self, callback):
         stmt = rf'''
             SELECT
