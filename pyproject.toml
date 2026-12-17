@@ -243,6 +243,7 @@ showcontent = true
 [tool.ruff]
 line-length = 79
 target-version = "py312"
+exclude = [".idea"]
 
 [tool.ruff.format]
 quote-style = "preserve"

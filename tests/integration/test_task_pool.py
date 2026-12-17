@@ -28,6 +28,7 @@ from typing import (
     Union,
     cast,
 )
+from unittest.mock import Mock
 
 import pytest
 from pytest import param
@@ -146,7 +147,7 @@ async def mod_example_flow(
     where the test does not mutate the state of the scheduler or task pool.
     """
     id_ = mod_flow(EXAMPLE_FLOW_CFG)
-    schd: 'Scheduler' = mod_scheduler(id_, paused_start=True)
+    schd: Scheduler = mod_scheduler(id_, paused_start=True)
     async with mod_run(schd, level=logging.DEBUG):
         yield schd
 
@@ -167,7 +168,7 @@ async def example_flow(
     # set up caplog and do schd.install()/.initialise()/.configure() instead
     caplog.set_level(logging.INFO, CYLC_LOG)
     id_ = flow(EXAMPLE_FLOW_CFG)
-    schd: 'Scheduler' = scheduler(id_)
+    schd: Scheduler = scheduler(id_)
     async with start(schd, level=logging.DEBUG):
         yield schd
 
@@ -182,7 +183,7 @@ async def mod_example_flow_2(
     where the test does not mutate the state of the scheduler or task pool.
     """
     id_ = mod_flow(EXAMPLE_FLOW_2_CFG)
-    schd: 'Scheduler' = mod_scheduler(id_, paused_start=True)
+    schd: Scheduler = mod_scheduler(id_, paused_start=True)
     async with mod_run(schd):
         yield schd
 
@@ -446,7 +447,7 @@ async def test_reload_stopcp(
             }
         }
     }
-    schd: 'Scheduler' = scheduler(flow(cfg))
+    schd: Scheduler = scheduler(flow(cfg))
     async with start(schd):
         assert str(schd.pool.stop_point) == '2020'
         await commands.run_cmd(commands.reload_workflow(schd))
@@ -959,7 +960,7 @@ async def test_set_failed_complete(
 
         db_outputs = db_select(
             schd, True, 'task_outputs', 'outputs',
-            **{'name': 'one'}
+            name='one'
         )
         assert (
             sorted(loads((db_outputs[0])[0])) == [
@@ -1643,7 +1644,7 @@ async def mod_blah(
         }
     }
     id_ = mod_flow(config)
-    schd: 'Scheduler' = mod_scheduler(id_, paused_start=True)
+    schd: Scheduler = mod_scheduler(id_, paused_start=True)
     async with mod_run(schd):
         yield schd
 
@@ -1711,7 +1712,7 @@ async def test_remove_by_expire_trigger(
 
     id_ = _get_id("succeeded or expired")
     validate(id_)
-    schd: 'Scheduler' = scheduler(id_, paused_start=False)
+    schd: Scheduler = scheduler(id_, paused_start=False)
 
     async with start(schd, level=logging.DEBUG) as log:
         # it should start up with 1/a
@@ -1772,7 +1773,7 @@ async def test_set_future_flow(flow, scheduler, start, log_filter):
             },
         },
     })
-    schd: 'Scheduler' = scheduler(id_)
+    schd: Scheduler = scheduler(id_)
     async with start(schd, level=logging.DEBUG):
         assert schd.pool.get_task(IntegerPoint("1"), "b") is not None, (
             '1/b should be spawned on startup'
@@ -2399,3 +2400,176 @@ async def test_prereq_check(flow, scheduler, start, complete):
         a = one.pool.spawn_task('two', IntegerPoint('1'), {1})
 
         assert a.prereqs_are_satisfied() is True
+        
+async def test_clock_expire_with_runahead(
+    flow,
+    scheduler,
+    start,
+    log_filter,
+):
+    """Clock expire should not happen above the runahead limit.
+
+    See https://github.com/cylc/cylc-flow/issues/7583
+    """
+    id_ = flow({
+        'scheduler': {
+            'cycle point format': 'CCYY',
+        },
+        'scheduling': {
+            'initial cycle point': '2001',
+            'runahead limit': 'P1',  # 2001, 2002, 2003(runahead)
+            'special tasks': {
+                'clock-expire': 'a',
+            },
+            'graph': {
+                'P1Y': """
+                    @wall_clock => a
+                    a:expired? => c
+                """
+            },
+        },
+        'runtime': {
+            'a': {
+                'completion': 'succeeded or expired',
+            },
+        },
+    })
+    schd: Scheduler = scheduler(id_, paused_start=True)
+    async with start(schd):
+        # Instances of "a" should expire out to the runahead limit.
+        # Expired tasks get removed from the pool, so check the log.
+        # 2001/a expires
+        await schd._main_loop()
+        assert log_filter(regex=r'2001/a:waiting.*expired')
+
+        # 2002/a expires
+        await schd._main_loop()
+        assert log_filter(regex=r'2002/a:waiting.*expired')
+
+        # 2003/a is runahead limited and does not expire
+        await schd._main_loop()
+        assert not log_filter(regex=r'2003/a:waiting.*expired')
+        a = schd.pool._get_task_by_id('2003/a')
+        assert a.state.is_runahead
+
+        # remove 2001/c to extend the runahead limit by one cycle
+        schd.pool.remove(schd.pool._get_task_by_id('2001/c'))
+        await schd._main_loop()  # runahead moves on
+        await schd._main_loop()  # 2003/a can expire
+        assert log_filter(regex=r'2003/a:waiting.*expired')
+
+        # but 2004/a does not
+        await schd._main_loop()
+        assert not log_filter(regex=r'2004/a:waiting.*expired')
+        a = schd.pool._get_task_by_id('2004/a')
+        assert a.state.is_runahead
+
+
+async def test_command_stall_interaction(
+    flow,
+    scheduler,
+    start,
+    log_filter,
+):
+    """User commands should reset the stall timeout, but not duplicate events.
+
+    * Any scheduler command should reset the stall timeout - i.e, any user
+      interaction will buy the user time to rectify the stall, irrespective of
+      whether it succeeds in installing the workflow.
+    * Scheduler commands should not unstall a workflow in of themselves - i.e,
+      workflows can only become unstalled as the result of task state / pool
+      changes (which may result from scheduler commands).
+    * Task "is_held" state is excluded from the workflow stall criteria - i.e,
+      in difference to the previous point, task state changes which affect only
+      the "is_held" state should not unstall a workflow.
+    """
+    id_ = flow(
+        {
+            'scheduler': {
+                'events': {
+                    'stall timeout': 'PT1M',
+                    'abort on stall timeout': 'False',
+                },
+            },
+            'scheduling': {
+                'graph': {
+                    'R1': 'a => b',
+                },
+            },
+            'runtime': {
+                'a': {'simulation': {'fail cycle points': 'all'}},
+            },
+        }
+    )
+    schd = scheduler(id_, paused_start=False)
+
+    # capture event handler calls
+    schd.run_event_handlers = Mock()
+
+    def check_events():
+        """Returns new run_event_handler calls since the last check."""
+        ret = [
+            event_call.args
+            for event_call in schd.run_event_handlers.call_args_list
+        ]
+        schd.run_event_handlers.reset_mock()
+        return ret
+
+    async def run_cmd(coro):
+        """Run a command through the scheduler.
+
+        WARNING:
+            Do NOT use "commands.run_cmd" for these tests!
+            We are testing interactions with the scheduler's command processing
+            so it is necessary to action commands via the main-loop.
+
+        """
+        await anext(coro)
+        schd.command_queue.put((
+            'uuid',
+            coro.__name__,
+            coro,
+        ))
+        await schd._main_loop()
+
+    async with start(schd):
+        # task event: 1/a fails -> scheduler stalls
+        await schd._main_loop()
+        assert schd.is_stalled
+        # stall timer started
+        assert len(log_filter(contains='stall timer starts NOW')) == 1
+        # stall event handler run
+        assert check_events() == [('stall', 'workflow stalled')]
+
+        # command: poll 1/a
+        await run_cmd(commands.poll_tasks(schd, ['1/a']))
+        assert schd.is_stalled is True  # still stalled
+        # stall timer is reset (any command resets the timer)
+        assert len(log_filter(contains='stall timer starts NOW')) == 2
+        # no duplicate stall event emitted (command hasn't changed pool state)
+        assert check_events() == []
+
+        # command: hold 1/a
+        # NOTE: is_held changes are excluded from stall checks
+        await run_cmd(commands.hold(schd, ['1/a']))
+        assert schd.is_stalled is True  # still stalled
+        # stall timer is reset (any command resets the timer)
+        assert len(log_filter(contains='stall timer starts NOW')) == 3
+        # no duplicate stall event emitted (command hasn't changed pool state)
+        assert check_events() == []
+
+        # command: release 1/a
+        # NOTE: is_held changes are excluded from stall checks
+        await run_cmd(commands.release(schd, ['1/a']))
+        assert schd.is_stalled is True  # still stalled
+        # stall timer is reset (any command resets the timer)
+        assert len(log_filter(contains='stall timer starts NOW')) == 4
+        # no duplicate stall event emitted (command hasn't changed pool state)
+        assert check_events() == []
+
+        # command: set 1/a
+        await run_cmd(commands.set_prereqs_and_outputs(schd, ['1/a'], ['1']))
+        assert schd.is_stalled is False  # unstalled!
+        assert len(log_filter(contains='stall timer stopped')) == 1
+        # no stall event emitted (workflow isn't stalled!)
+        assert check_events() == []
