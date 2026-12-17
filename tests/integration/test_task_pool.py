@@ -2388,7 +2388,7 @@ async def test_prereq_check(flow, scheduler, run, complete):
     }
     id_ = flow(cfg)
     schd = scheduler(id_,
-                    paused_start=False,)
+                     paused_start=False,)
     async with run(schd):
         one = schd.pool.get_tasks()[0]
         await complete(schd, one.identity)
@@ -2400,6 +2400,7 @@ async def test_prereq_check(flow, scheduler, run, complete):
         a = schd.pool.spawn_task('two', IntegerPoint('1'), {1})
 
         assert a.prereqs_are_satisfied() is True
+
 
 async def test_clock_expire_with_runahead(
     flow,
