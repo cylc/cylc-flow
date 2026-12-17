@@ -63,7 +63,10 @@ from cylc.flow.parsec.validate import (
     cylc_config_validate,
 )
 from cylc.flow.pathutil import SYMLINKABLE_LOCATIONS
-from cylc.flow.platforms import validate_platforms
+from cylc.flow.platforms import (
+    HOST_SELECTION_METHODS,
+    validate_platforms,
+)
 from cylc.flow.task_events_mgr import TaskEventsManager as TEM
 from cylc.flow.workflow_events import WorkflowEventHandler
 
@@ -2055,7 +2058,7 @@ with Conf('global.cylc', desc='''
                 .. versionadded:: 8.0.0
             ''') as Selection:
                 Conf('method', VDR.V_STRING, default='random',
-                     options=['random', 'definition order'],
+                     options=list(HOST_SELECTION_METHODS),
                      desc='''
                     Host selection method for the platform.
 
@@ -2117,6 +2120,7 @@ with Conf('global.cylc', desc='''
                 '''
             ):
                 Conf('method', VDR.V_STRING, default='definition order',
+                     options=list(HOST_SELECTION_METHODS),
                      desc='''
                         Host selection method for the "localhost" platform.
                 ''')
@@ -2174,7 +2178,7 @@ with Conf('global.cylc', desc='''
             ):
                 Conf(
                     'method', VDR.V_STRING, default='random',
-                    options=['random', 'definition order'],
+                    options=list(HOST_SELECTION_METHODS),
                     desc='''
                         Method for selecting platform from group.
 
