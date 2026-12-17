@@ -72,7 +72,6 @@ from cylc.flow.task_outputs import (
     TASK_OUTPUT_EXPIRED,
     TASK_OUTPUT_FAILED,
     TASK_OUTPUT_SUCCEEDED,
-    FORCED_COMPLETION_MSG,
 )
 from cylc.flow.task_proxy import TaskProxy
 from cylc.flow.task_queues.independent import IndepQueueManager
@@ -532,8 +531,7 @@ class TaskPool:
                 )
                 return (
                     'satisfied from database'
-                    if (output_msg  in messages or
-                        FORCED_COMPLETION_MSG in messages)
+                    if output_msg in messages
                     else False
                 )
         else:
@@ -1776,7 +1774,6 @@ class TaskPool:
             # only add new flow rows if this task has not run before
             # see https://github.com/cylc/cylc-flow/pull/6821
             self.db_add_new_flow_rows(itask)
-
 
         for itask_prereq in itask.state.prerequisites:
             for key in itask_prereq:
