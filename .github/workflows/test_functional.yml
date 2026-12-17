@@ -190,9 +190,6 @@ jobs:
           sleep 1
           ssh -vv _remote_background_indep_poll hostname
 
-      - name: Configure git  # Needed by the odd test
-        uses: cylc/release-actions/configure-git@v1
-
       # Useful debug info:
       - name: Pip list
         run: pip list

@@ -32,7 +32,10 @@ cat > 'flow.cylc' << __FLOW__
         R1 = foo
 __FLOW__
 
-git init
+git init --initial-branch=main
+# Handle Git user not being set up.
+git config --local user.name 'name'
+git config --local user.email 'name@example.com'
 git add 'flow.cylc'
 git commit -am 'Initial commit'
 

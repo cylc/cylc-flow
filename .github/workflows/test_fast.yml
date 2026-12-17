@@ -66,9 +66,6 @@ jobs:
       - name: Patch DNS
         uses: cylc/release-actions/patch-dns@v1
 
-      - name: Configure git  # Needed by the odd test
-        uses: cylc/release-actions/configure-git@v1
-
       # Useful debug info:
       - name: Pip list
         run: pip list
