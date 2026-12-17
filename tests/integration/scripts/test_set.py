@@ -20,8 +20,10 @@
 Note: see also functional tests
 """
 
+import logging
 from secrets import token_hex
 from typing import Callable
+from unittest.mock import Mock
 
 import pytest
 
@@ -53,7 +55,9 @@ from cylc.flow.task_state import (
     TASK_STATUS_PREPARING,
     TASK_STATUS_SUCCEEDED,
     TASK_STATUS_WAITING,
+    TASK_STATUSES_FINAL,
 )
+from cylc.flow.wallclock import get_current_time_string
 
 
 def outputs_section(*names: str) -> dict:
@@ -345,6 +349,70 @@ async def test_set_submitted(flow, scheduler, start):
         }
         assert schd.pool.get_task_ids() == {'1/foo', '1/bar'}
         assert foo.state(TASK_STATUS_WAITING)
+
+
+async def test_set_failed_but_job_succeeds(one: Scheduler, start, db_select):
+    """Test that if a task is set to failed, but the actual job later succeeds,
+    the task should reflect the actual job state.
+
+    NB we might wish to revisit this behaviour, but note if a user doesn't
+    want this to happen they ought to have killed the task rather than set
+    it to failed. See https://github.com/cylc/cylc-flow/issues/7617.
+    """
+    async with start(one):
+        itask = one.pool.get_tasks()[0]
+        one.submit_task_jobs([itask])
+        assert not itask.state(*TASK_STATUSES_FINAL)
+        await run_cmd(
+            set_prereqs_and_outputs(
+                one, [itask.identity], [], [TASK_OUTPUT_FAILED]
+            )
+        )
+        assert itask.state.status == TASK_STATUS_FAILED
+
+        # Then, simulate the actual job succeeding:
+        one.task_events_mgr.process_message(
+            itask,
+            logging.INFO,
+            TASK_OUTPUT_SUCCEEDED,
+            flag=one.task_events_mgr.FLAG_RECEIVED,
+            event_time=(time_run_exit := get_current_time_string()),
+        )
+        assert itask.state.status == TASK_STATUS_SUCCEEDED
+        # NOTE: Even if we revisit the behaviour above (as mentioned in
+        # docstring), the job info should definitely still be updated:
+        assert db_select(
+            one, True, 'task_jobs', 'run_status', 'time_run_exit'
+        ) == [(0, time_run_exit)]
+
+
+async def test_job_succeeds_then_set_failed(one: Scheduler, start, db_select):
+    """Test when a task succeeds, but then is set to failed, it should
+    enter the failed state."""
+    async with start(one):
+        # Prevent task leaving the pool on success (e.g. due to a missing
+        # required custom output):
+        one.pool.remove_if_complete = Mock()
+
+        itask = one.pool.get_tasks()[0]
+        one.submit_task_jobs([itask])
+        assert not itask.state(*TASK_STATUSES_FINAL)
+        one.task_events_mgr.process_message(
+            itask, logging.INFO, TASK_OUTPUT_SUCCEEDED
+        )
+        assert itask.state.status == TASK_STATUS_SUCCEEDED
+        # Check it's still in the pool:
+        assert one.pool.get_task_ids() == {itask.tokens.relative_id}
+
+        await run_cmd(
+            set_prereqs_and_outputs(
+                one, [itask.identity], [], [TASK_OUTPUT_FAILED]
+            )
+        )
+        assert itask.state.status == TASK_STATUS_FAILED
+        assert db_select(
+            one, True, 'task_states', 'status', name=itask.tdef.name
+        ) == [(TASK_STATUS_FAILED,)]
 
 
 async def test_job_state(flow, scheduler, start, db_select):

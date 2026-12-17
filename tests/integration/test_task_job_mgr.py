@@ -100,7 +100,7 @@ async def test_run_job_cmd_no_hosts_error(
         log.clear()
 
         # killing the task should not result in an error...
-        schd.task_job_mgr.kill_task_jobs(schd.pool.get_tasks())
+        schd.task_job_mgr.kill_task_jobs(*schd.pool.get_tasks())
 
         # ...but the failure should be logged
         assert log_filter(
