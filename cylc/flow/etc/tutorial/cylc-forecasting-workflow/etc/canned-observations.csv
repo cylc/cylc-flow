@@ -1,0 +1,8 @@
+# Canned wind observations, used by get-observations if live data is
+# unavailable. From the SYNOP reports for 2025-11-05T11:00Z
+# (https://www.ogimet.com), processed by get-observations.
+# site_id, direction (degrees), speed (mph)
+03005, 350, 3.49
+03772, 320, 22.67
+03808, 340, 29.64
+03917, 320, 17.44
