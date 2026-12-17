@@ -47,6 +47,11 @@ from cylc.flow.run_modes import JOBLESS_MODES
 
 
 if TYPE_CHECKING:
+    from collections.abc import (
+        Callable,
+        Sequence,
+    )
+
     from cylc.flow.parsec.OrderedDict import OrderedDictWithDefaults
 
 UNKNOWN_TASK = 'unknown task'
@@ -72,9 +77,9 @@ SINGLE_HOST_JOB_RUNNERS = ['background', 'at']
 HOST_REC_COMMAND = re.compile(r'(`|\$\()\s*(.*)\s*([`)])$')
 PLATFORM_REC_COMMAND = re.compile(r'(\$\()\s*(.*)\s*(\))')
 
-HOST_SELECTION_METHODS = {
+HOST_SELECTION_METHODS: 'dict[str, Callable[[Sequence[str]], str]]' = {
+    'random': random.choice,
     'definition order': lambda goodhosts: goodhosts[0],
-    'random': random.choice
 }
 
 
@@ -282,7 +287,7 @@ def platform_from_name(
         return platform_data
 
     raise PlatformLookupError(
-        f"No matching platform \"{platform_name}\" found")
+        f'No matching platform "{platform_name}" found')
 
 
 def get_platform_from_group(
@@ -327,7 +332,7 @@ def get_platform_from_group(
     method = group['selection']['method']
     if method not in HOST_SELECTION_METHODS:
         raise CylcError(
-            f'\"{method}\" is not a supported platform selection method.'
+            f'"{method}" is not a supported platform selection method.'
         )
     else:
         return HOST_SELECTION_METHODS[method](platform_names)
