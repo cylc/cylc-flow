@@ -62,7 +62,7 @@ kill -9 "${CYLC_WORKFLOW_PID}" > /dev/null 2>&1
 
 run_ok "${TEST_NAME}" \
     cylc play "${WORKFLOW_NAME}" --comms-timeout=1 --pause
-grep_ok "Connection timed out (1000.0 ms)" "${TEST_NAME}.stderr"
+grep_ok "Connection timed out (1000 ms)" "${TEST_NAME}.stderr"
 grep_ok "Removed contact file" "${TEST_NAME}.stderr"
 poll_grep_workflow_log "Pausing the workflow: Paused on start up"
 
@@ -73,7 +73,7 @@ sed -i 's/CYLC_WORKFLOW_PORT=.*/CYLC_WORKFLOW_PORT=490001/' \
     "$WORKFLOW_RUN_DIR/.service/contact"
 run_fail "${TEST_NAME}" \
     cylc play "${WORKFLOW_NAME}" --comms-timeout=1
-grep_ok "Connection timed out (1000.0 ms)" "${TEST_NAME}.stderr"
+grep_ok "Connection timed out (1000 ms)" "${TEST_NAME}.stderr"
 grep_ok "Cannot tell if the workflow is running" "${TEST_NAME}.stderr"
 
 # Restore contact file and shut down.
