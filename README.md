@@ -1,6 +1,4 @@
-<div
-  align="center"
->
+<div align="center">
 <img
   src="https://raw.githubusercontent.com/cylc/cylc-admin/master/docs/img/cylc-logo.svg"
   width="50%"
