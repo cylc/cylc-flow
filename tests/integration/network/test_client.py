@@ -18,7 +18,9 @@
 """Test cylc.flow.client.WorkflowRuntimeClient."""
 import json
 from unittest.mock import Mock
+
 import pytest
+import zmq
 
 from cylc.flow.exceptions import ClientError
 from cylc.flow.network.client import WorkflowRuntimeClient
@@ -54,6 +56,15 @@ async def test_protobuf(harness):
     pb_data = PB_METHOD_MAP['pb_entire_workflow']()
     pb_data.ParseFromString(ret)
     assert schd.workflow in pb_data.workflow.id
+
+
+async def test_socket_options(harness):
+    """It should have the expected socket options set."""
+    schd, client = harness
+    assert client.socket.getsockopt(zmq.TCP_KEEPALIVE) == 1
+    assert client.socket.getsockopt(zmq.TCP_KEEPALIVE_IDLE) == 300
+    assert client.socket.getsockopt(zmq.RECONNECT_IVL_MAX) == 5000
+    assert client.socket.getsockopt(zmq.LINGER)
 
 
 async def test_command_validation_failure(harness):

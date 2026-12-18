@@ -17,10 +17,19 @@
 
 import asyncio
 
+import zmq
+
 from cylc.flow.network.subscriber import (
     WorkflowSubscriber,
     process_delta_msg,
 )
+
+
+def assert_zmq_socket_opts(socket: zmq.Socket):
+    """Assert a socket has the options we expect for all sockets."""
+    assert socket.getsockopt(zmq.TCP_KEEPALIVE) == 1
+    assert socket.getsockopt(zmq.TCP_KEEPALIVE_IDLE) == 300
+    assert socket.getsockopt(zmq.RECONNECT_IVL_MAX) == 5000
 
 
 async def test_publisher(flow, scheduler, run, one_conf, port_range):
@@ -35,6 +44,10 @@ async def test_publisher(flow, scheduler, run, one_conf, port_range):
             port=schd.server.pub_port,
             topics=[b'workflow']
         )
+
+        # Check publisher and subscriber socket options.
+        assert_zmq_socket_opts(schd.server.publisher.socket)
+        assert_zmq_socket_opts(subscriber.socket)
 
         async with asyncio.timeout(2):
             # wait for the first delta from the workflow
