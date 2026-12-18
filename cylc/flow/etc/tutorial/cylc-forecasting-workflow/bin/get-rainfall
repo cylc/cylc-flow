@@ -213,10 +213,11 @@ def main():
     canned_data = os.environ.get('CANNED_DATA', 'fetch')
 
     if canned_data == 'fetch':
+        data_path = 'radardata.h5'
         try:
             print('[INFO] Attempting to get rainfall data from S3 bucket')
-            get_amazon_radar_data('radardata.h5', time)
-            data = process_rainfall_data('radardata.h5', resolution, domain)
+            get_amazon_radar_data(data_path, time)
+            read_radar_data(data_path)  # reject bad data
         except Exception as exc:
             # The live data is sometimes unavailable, rate limited or bad.
             print(
@@ -224,18 +225,16 @@ def main():
                 '[WARN] Falling back to canned rainfall data',
                 file=sys.stderr,
             )
-            data = process_rainfall_data(
-                os.path.join(
-                    os.environ['CYLC_WORKFLOW_RUN_DIR'],
-                    'etc',
-                    'canned-rainfall.h5',
-                ),
-                resolution,
-                domain,
+            data_path = os.path.join(
+                os.environ['CYLC_WORKFLOW_RUN_DIR'],
+                'etc',
+                'canned-rainfall.h5',
             )
     else:
         print(f'[INFO] Canned data provided: {canned_data}')
-        data = process_rainfall_data(canned_data, resolution, domain)
+        data_path = canned_data
+
+    data = process_rainfall_data(data_path, resolution, domain)
 
     util.write_csv('rainfall.csv', data)
 
