@@ -296,8 +296,9 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
         Overwrites Base method.
 
         """
-        # if there is no server don't keep the client hanging around
-        self.socket.setsockopt(zmq.LINGER, int(self.DEFAULT_TIMEOUT))
+        # If there is no server don't keep the client hanging around.
+        # Timeout is in milliseconds.
+        self.socket.setsockopt(zmq.LINGER, 1000 * self.DEFAULT_TIMEOUT)
 
         # create a poller to handle timeouts
         self.poller = zmq.Poller()
