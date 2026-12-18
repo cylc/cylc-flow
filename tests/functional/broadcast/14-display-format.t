@@ -38,6 +38,8 @@ init_workflow "${TEST_NAME_BASE}" << '__EOF__'
         --set 'post-script=echo "$horse"'
     """
     script = """
+      cylc__job__poll_grep_workflow_log '1/foo/01:submitted.*=> running'
+      cylc__job__poll_grep_workflow_log 'Broadcast set:'
       cylc broadcast "$CYLC_WORKFLOW_ID" --display --format json > out.json
       cylc broadcast "$CYLC_WORKFLOW_ID" --display --format raw > raw1.stdout
       # Test deprecated option:
