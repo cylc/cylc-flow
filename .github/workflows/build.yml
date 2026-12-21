@@ -47,7 +47,7 @@ jobs:
             python=${{ matrix.python }}
 
       - name: Build
-        uses: cylc/release-actions/build-python-package@v1
+        uses: cylc/release-actions/build-python-package@v2
 
       - name: Inspect
         run: |

@@ -136,7 +136,7 @@ jobs:
           echo "GLOBAL_CFG_PATH=${CONF_PATH}/global.cylc" >> "$GITHUB_ENV"
 
       - name: Patch DNS
-        uses: cylc/release-actions/patch-dns@v1
+        uses: cylc/release-actions/patch-dns@v2
 
       - name: Add localhost entries to global config
         if: startsWith(runner.os, 'macos')
