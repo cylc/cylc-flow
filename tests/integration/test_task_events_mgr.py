@@ -23,8 +23,14 @@ from typing import Any as Fixture
 import pytest
 
 from cylc.flow import CYLC_LOG
+from cylc.flow.commands import (
+    kill_tasks,
+    run_cmd,
+)
+from cylc.flow.data_messages_pb2 import PbTaskProxy
 from cylc.flow.data_store_mgr import (
     JOBS,
+    TASK_PROXIES,
     TASK_STATUS_WAITING,
 )
 from cylc.flow.id import Tokens
@@ -37,12 +43,15 @@ from cylc.flow.task_events_mgr import (
     TaskJobLogsRetrieveContext,
 )
 from cylc.flow.task_job_logs import get_task_job_log
+from cylc.flow.task_outputs import TASK_OUTPUT_STARTED
 from cylc.flow.task_state import (
     TASK_STATUS_PREPARING,
     TASK_STATUS_SUBMIT_FAILED,
+    TASK_STATUS_SUCCEEDED,
 )
 
 from .test_workflow_events import TEMPLATES
+
 
 # NOTE: we do not test custom event handlers here because these are tested
 # as a part of workflow validation (now also performed by cylc play)
@@ -60,7 +69,7 @@ async def test_process_job_logs_retrieval_warns_no_platform(
         key='skarloey'
     )
     id_: str = flow(one_conf)
-    schd: 'Scheduler' = scheduler(id_, paused_start=True)
+    schd: Scheduler = scheduler(id_, paused_start=True)
     # Run
     async with run(schd):
         schd.task_events_mgr._process_job_logs_retrieval(
@@ -222,9 +231,7 @@ async def test__submit_failed_job_id(flow, scheduler, start, db_select):
         )
         assert await get_ds_job_id(schd) == job_id
 
-        schd.task_events_mgr.process_message(
-            itask, 'CRITICAL', schd.task_events_mgr.EVENT_SUBMIT_FAILED
-        )
+        await run_cmd(kill_tasks(schd, [itask.identity]))
         assert itask.state(TASK_STATUS_SUBMIT_FAILED)
         assert await get_ds_job_id(schd) == job_id
 
@@ -469,3 +476,44 @@ async def test_job_log_retrieval_success_condition(
         assert not log_filter(contains='File(s) not retrieved')
         assert len(_unset_waiting_event_timer_calls) == 2
         assert len(_remove_event_timer_calls) == 1
+
+
+@pytest.mark.parametrize(
+    'message_flag',
+    (
+        TaskEventsManager.FLAG_POLLED,
+        TaskEventsManager.FLAG_INTERNAL,
+        TaskEventsManager.FLAG_RECEIVED,
+    ),
+)
+async def test_delayed_message(
+    message_flag, flow, scheduler, run, complete
+):
+    """A delayed task message should not cause task state to rewind.
+
+    Once a task reaches a state, it should not be possible for that state to
+    re-wind as the result of a subsequent message.
+
+    In this test, a task succeeds naturally, a "started" event is then sent
+    using one of the configured flags. The task state should not rewind as a
+    result.
+
+    See https://github.com/cylc/cylc-flow/issues/7269
+    """
+    id_ = flow('foo => bar')
+    schd: Scheduler = scheduler(id_, paused_start=False)
+    async with run(schd):
+        itask = schd.pool._get_task_by_id('1/foo')
+        assert itask
+        await complete(schd, itask.tokens.relative_id)
+        assert itask.state.status == TASK_STATUS_SUCCEEDED
+
+        schd.task_events_mgr.process_message(
+            itask, 'INFO', TASK_OUTPUT_STARTED, flag=message_flag
+        )
+        assert itask.state.status == TASK_STATUS_SUCCEEDED
+        await schd.update_data_structure()
+        pb_task: PbTaskProxy = schd.data_store_mgr.data[schd.tokens.id][
+            TASK_PROXIES
+        ][itask.tokens.id]
+        assert pb_task.state == TASK_STATUS_SUCCEEDED

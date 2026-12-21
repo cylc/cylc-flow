@@ -22,20 +22,28 @@
 #-------------------------------------------------------------------------------
 set_test_number 2
 #-------------------------------------------------------------------------------
-install_workflow "${TEST_NAME_BASE}" "${TEST_NAME_BASE}"
+init_workflow "${TEST_NAME_BASE}" <<'__EOF__'
+[scheduler]
+    [[events]]
+        stall timeout = PT30S
+        abort on stall timeout = True
+[scheduling]
+    [[graph]]
+        R1 = foo
+[runtime]
+    [[foo]]
+        script = false
+__EOF__
 #-------------------------------------------------------------------------------
 TEST_NAME="${TEST_NAME_BASE}-validate"
 run_ok "${TEST_NAME}" cylc validate "${WORKFLOW_NAME}"
 #-------------------------------------------------------------------------------
-# Workflow runs and shuts down with a failed task.
-cylc play --no-detach "${WORKFLOW_NAME}" > /dev/null 2>&1
-# Restart with a failed task and a succeeded task.
+# Workflow runs and has a failed task.
 cylc play "${WORKFLOW_NAME}"
-poll_grep_workflow_log -E '1/foo.* \(polled\)failed'
+poll_grep_workflow_log -E '1/foo.* failed'
 cylc dump "${WORKFLOW_NAME}" > dump.out
 TEST_NAME=${TEST_NAME_BASE}-grep
-# State summary should not just say "Initializing..."
-grep_ok "state totals={'waiting': 0, 'expired': 0, 'preparing': 0, 'submit-failed': 0, 'submitted': 0, 'running': 0, 'failed': 1, 'succeeded': 0}" dump.out
+grep_ok "state totals={'waiting': 0, 'expired': 0, 'preparing': 0, 'submitted': 0, 'submit-failed': 0, 'running': 0, 'failed': 1, 'succeeded': 0}" dump.out
 #-------------------------------------------------------------------------------
-cylc stop --max-polls=10 --interval=2 "${WORKFLOW_NAME}"
+cylc stop --now --now --max-polls=10 --interval=2 "${WORKFLOW_NAME}"
 purge
