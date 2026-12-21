@@ -305,8 +305,8 @@ jobs:
             >rsyncout
           cat rsyncout
           # fiddle the python source location to match the local system
-          for db in $(grep --color=never '.coverage\.' rsyncout); do
-            sqlite3 "$db" "
+          for db in $(grep --color=never '\.coverage\.' rsyncout); do
+            sqlite3 "./$db" "
               UPDATE file
               SET path = REPLACE(path, '/cylc/cylc/', '$PWD/cylc/')
             "
