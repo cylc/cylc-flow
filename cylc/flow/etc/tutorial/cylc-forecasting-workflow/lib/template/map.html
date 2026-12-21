@@ -1,9 +1,20 @@
 <html>
 
 <head>
+    <meta charset="utf-8">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.2.0/dist/leaflet.css" />
-    <script src="https://unpkg.com/leaflet@1.2.0/dist/leaflet.js"></script>
+    {% if leaflet_css and leaflet_js %}
+    <!-- Leaflet 1.9.4 (https://leafletjs.com) from leaflet/, see leaflet/LICENSE -->
+    <style>
+{{ leaflet_css }}
+    </style>
+    <script>
+{{ leaflet_js }}
+    </script>
+    {% else %}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    {% endif %}
 </head>
 
 <body>
@@ -91,8 +102,8 @@
         map.addLayer(
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'));
 
-        // Add layer selector.
-        L.control.layers(fcsts).addTo(map);
+        // Add layer selector (always expanded, so it needs no icon image).
+        L.control.layers(fcsts, null, {collapsed: false}).addTo(map);
     </script>
 </body>
 
