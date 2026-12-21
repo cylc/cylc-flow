@@ -64,6 +64,7 @@ from cylc.flow.task_state import (
     TASK_STATUS_WAITING,
 )
 
+
 if TYPE_CHECKING:
     from cylc.flow.cycling import PointBase
     from cylc.flow.scheduler import Scheduler
