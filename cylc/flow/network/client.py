@@ -161,7 +161,7 @@ class WorkflowRuntimeClientBase(metaclass=ABCMeta):
         """
         LOG.warning(
             f"{self.workflow} {self.host}:{self.port}:"
-            f" Connection timed out ({self.timeout} ms)"
+            f" Connection timed out ({1000 * self.timeout:.0f} ms)"
         )
         contact_host, contact_port, *_ = get_location(self.workflow)
         if (
@@ -282,8 +282,6 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
             scheduler_version,
             timeout
         )
-        # convert to milliseconds:
-        self.timeout *= 1000
         self.poller: Any = None
         # Connect the ZMQ socket on instantiation
         self.start(self.host, self.port, srv_public_key_loc)
@@ -296,8 +294,9 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
         Overwrites Base method.
 
         """
-        # if there is no server don't keep the client hanging around
-        self.socket.setsockopt(zmq.LINGER, int(self.DEFAULT_TIMEOUT))
+        # If there is no server don't keep the client hanging around.
+        # Timeout is in milliseconds.
+        self.socket.setsockopt(zmq.LINGER, 1000 * self.DEFAULT_TIMEOUT)
 
         # create a poller to handle timeouts
         self.poller = zmq.Poller()
@@ -315,7 +314,7 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
         Has the same arguments and return values as ``serial_request``.
 
         """
-        timeout = (float(timeout) * 1000 if timeout else None) or self.timeout
+        timeout_ms = 1000 * (timeout if timeout is not None else self.timeout)
         if not args:
             args = {}
 
@@ -335,7 +334,7 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
         self.socket.send_string(message)
 
         # receive response
-        if self.poller.poll(timeout):
+        if self.poller.poll(timeout_ms):
             res: bytes = await self.socket.recv()
         else:
             self.timeout_handler()
