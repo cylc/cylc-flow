@@ -81,13 +81,18 @@ def git_source_repo(tmp_path_factory: TempPathFactory) -> Tuple[str, str]:
     """
     source_dir: Path = tmp_path_factory.getbasetemp() / 'git_repo'
     source_dir.mkdir()
-    subprocess.run(['git', 'init'], cwd=source_dir, check=True)
     flow_file = source_dir / 'flow.cylc'
     flow_file.write_text(BASIC_FLOW_1)
-    subprocess.run(['git', 'add', '-A'], cwd=source_dir, check=True)
-    subprocess.run(
-        ['git', 'commit', '-am', '"Initial commit"'],
-        cwd=source_dir, check=True, capture_output=True)
+    commands = (
+        ("git", "init", "--initial-branch=main"),
+        # Handle Git user not being set up.
+        ("git", "config", "--local", "user.name", "name"),
+        ("git", "config", "--local", "user.email", "name@example.com"),
+        ("git", "add", "--all"),
+        ("git", "commit", "-m", "Initial commit"),
+    )
+    for command in commands:
+        subprocess.run(command, cwd=source_dir, check=True)
     # Overwrite file to introduce uncommitted changes:
     flow_file.write_text(BASIC_FLOW_2)
     # Also add new file:
