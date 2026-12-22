@@ -1820,18 +1820,19 @@ class TaskPool:
         )
         # Update it with outputs that were already completed.
         self._load_historical_outputs(itask)
-        for itask_prereq in itask.state.prerequisites:
-            for key in itask_prereq:
-                if not itask_prereq[key]:
-                    prereq_cycle, prereq_task, prereq_output_msg = key
-                    itask_prereq[key] = (
-                        self.check_task_output(
-                            prereq_cycle,
-                            prereq_task,
-                            prereq_output_msg,
-                            itask.flow_nums,
+        if not transient:
+            for itask_prereq in itask.state.prerequisites:
+                for key in itask_prereq:
+                    if not itask_prereq[key]:
+                        prereq_cycle, prereq_task, prereq_output_msg = key
+                        itask_prereq[key] = (
+                            self.check_task_output(
+                                prereq_cycle,
+                                prereq_task,
+                                prereq_output_msg,
+                                itask.flow_nums,
+                            )
                         )
-                    )
         return itask
 
     def _standardise_prereqs(
