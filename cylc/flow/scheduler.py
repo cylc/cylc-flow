@@ -323,6 +323,11 @@ class Scheduler:
 
         self.timers: Dict[str, Timer] = {}
 
+        # Facilitates scheduler responsiveness checks via the API.
+        # Items are added to the server publish queue every
+        # main loop iteration.
+        self.publish_queue: 'Queue[Iterable[tuple]]' = Queue()
+
         self.workflow_run_dir = get_workflow_run_dir(self.workflow)
         self.workflow_work_dir = get_workflow_run_work_dir(self.workflow)
         self.workflow_share_dir = get_workflow_run_share_dir(self.workflow)
@@ -1972,6 +1977,8 @@ class Scheduler:
         if has_updated or self.data_store_mgr.updates_pending:
             await self.update_data_structure()
 
+        self.publish_scheduler_queue()
+
         self.process_workflow_db_queue()
 
         # If public database is stuck, blast it away by copying the content
@@ -2045,6 +2052,12 @@ class Scheduler:
             # Non-async sleep - yield to other threads rather
             # than event loop
             sleep(0)
+
+    def publish_scheduler_queue(self):
+        """Add items from the schedulers' to the servers' publish queue."""
+        while self.publish_queue.qsize():
+            item = self.publish_queue.get()
+            self.server.publish_queue.put(item)
 
     def check_workflow_timers(self):
         """Check timers, and abort or run event handlers as configured."""

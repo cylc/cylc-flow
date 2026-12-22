@@ -105,6 +105,7 @@ async def test_reqpub(
             res = one.server.receiver(msg)
             assert not res.get('error')
             assert res['data'] == 'ping'
+            await one._main_loop()
             assert (
                 [(b'ping', b'pong', None)]
                 in list(one.server.publish_queue.queue)
@@ -113,6 +114,7 @@ async def test_reqpub(
             msg['args']['payload'] = 42.0
             res = one.server.receiver(msg)
             assert not res.get('error')
+            await one._main_loop()
             assert (
                 [(b'ping', pickle.dumps(42.0), None)]
                 in list(one.server.publish_queue.queue)
@@ -126,6 +128,7 @@ async def test_reqpub(
                 'status': data[WORKFLOW].status,
                 'status_msg': data[WORKFLOW].status_msg,
             })
+            await one._main_loop()
             assert (
                 [(b'ping', payload.encode('utf-8'), None)]
                 in list(one.server.publish_queue.queue)

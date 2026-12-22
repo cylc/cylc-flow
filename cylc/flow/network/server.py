@@ -426,7 +426,9 @@ class WorkflowRuntimeServer:
             bpayload = payload.encode('utf-8')
         else:
             bpayload = pickle.dumps(payload)
-        self.publish_queue.put([(topic.encode('utf-8'), bpayload, None)])
+        # Add to schedular Queue to hook into main loop for
+        # responsiveness testing.
+        self.schd.publish_queue.put([(topic.encode('utf-8'), bpayload, None)])
         return topic
 
     # UIServer Data Commands
