@@ -419,26 +419,6 @@ with Conf(
 
                 .. versionadded:: 8.6.0
             ''')
-            Conf('expire triggers', VDR.V_BOOLEAN, False, desc='''
-                This reimplements "suicide triggers" as "expire triggers".
-
-                * When the condition is met, the task will generate the
-                  ``expired`` output rather than just being removed.
-                * The ``expired`` output will be marked as
-                  :term:`optional <optional output>` for the triggered task,
-                  but a custom
-                  `flow.cylc[runtime][<namespace>]completion` condition
-                  will need to be modified accordingly.
-                * This should be functionally equivalent to "suicide triggers"
-                  in that the triggered task will not run.
-                * However, the triggered task will now be left in the
-                  ``expired`` state making it clearer in the GUI/logs that
-                  the task has been triggered in this way.
-                * It is possible to trigger other tasks off of this ``expired``
-                  output for more advanced failure recovery.
-
-                .. versionadded:: 8.6.0
-            ''')
 
         with Conf(   # noqa: SIM117 (keep same format)
             'main loop',
@@ -1000,7 +980,7 @@ with Conf(
                      # bar triggers if foo[-PT6H] fails
                      foo[-PT6H]:fail => bar
 
-                     # Y suicides if X succeeds
+                     # Y expires if X succeeds
                      X => !Y
 
                      # Z triggers if X succeeds or fails
@@ -2337,6 +2317,7 @@ def upg(
         is_section=True,
         remove_at='8.9'
     )
+    u.obsolete('8.8.0', ['scheduler', 'experimental', 'expire triggers'])
     u.upgrade()
 
     if broadcast != "cancel":
@@ -2348,6 +2329,10 @@ def upg(
     return u
 
 
+# BACK COMPAT
+# from: 7
+# to: 8.0
+# remove at: 8.9
 def upgrade_graph_section(cfg: Dict[str, Any], descr: str) -> None:
     """Upgrade Cylc 7 `[scheduling][dependencies][X]graph` format to
     `[scheduling][graph]X`."""
@@ -2396,7 +2381,7 @@ def upgrade_graph_section(cfg: Dict[str, Any], descr: str) -> None:
                     )
                     if list_cp:
                         msg += f"\n       {', '.join(sorted(keys))}"
-                    LOG.warning(msg + note)
+                    LOG.error(msg + note)
 
 
 # BACK COMPAT
@@ -2415,9 +2400,9 @@ def upgrade_param_env_templates(cfg, descr):
             if 'parameter environment templates' not in task_items:
                 continue
             if first_warn:
-                LOG.warning(upgrader.depr_msg)
+                LOG.error(upgrader.depr_msg)
                 first_warn = False
-            LOG.warning(
+            LOG.error(
                 f' * (8.0.0) {dep % task_name} contents prepended to '
                 f'{new % task_name} - support for parameter environment '
                 'templates will be removed at Cylc 8.9'
@@ -2437,6 +2422,10 @@ def upgrade_param_env_templates(cfg, descr):
             task_items.pop('parameter environment templates')
 
 
+# BACK COMPAT
+# from: 7
+# to: 8.0
+# remove at: 8.9
 def warn_about_depr_platform(cfg):
     """Validate platforms config.
 
@@ -2457,7 +2446,7 @@ def warn_about_depr_platform(cfg):
             depr = get_platform_deprecated_settings(task_cfg, task_name)
             if depr:
                 msg = "\n".join(depr)
-                LOG.warning(
+                LOG.error(
                     "deprecated settings found "
                     f"(replace with [runtime][{task_name}]platform "
                     "before Cylc 8.9):"

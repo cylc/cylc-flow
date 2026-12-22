@@ -58,9 +58,11 @@ class WorkflowPublisher(ZMQSocketBase):
         """Set socket options after socket instantiation and before bind.
 
         Overwrites Base method.
-
         """
-        # this limit on messages in queue is more than enough,
+        # Include generic options from base class.
+        super()._socket_options()
+
+        # This limit on messages in queue is more than enough,
         # as messages correspond to scheduler loops (*messages/loop):
         self.socket.sndhwm = 1000
 

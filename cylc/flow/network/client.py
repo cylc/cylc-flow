@@ -292,13 +292,15 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
         """Set socket options after socket instantiation before connect.
 
         Overwrites Base method.
-
         """
+        # Include generic options from base class.
+        super()._socket_options()
+
         # If there is no server don't keep the client hanging around.
         # Timeout is in milliseconds.
         self.socket.setsockopt(zmq.LINGER, 1000 * self.DEFAULT_TIMEOUT)
 
-        # create a poller to handle timeouts
+        # Create a poller to handle timeouts.
         self.poller = zmq.Poller()
         self.poller.register(self.socket, zmq.POLLIN)
 
