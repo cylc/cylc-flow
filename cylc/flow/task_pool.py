@@ -1774,7 +1774,6 @@ class TaskPool:
             # only add new flow rows if this task has not run before
             # see https://github.com/cylc/cylc-flow/pull/6821
             self.db_add_new_flow_rows(itask)
-
         return itask
 
     def _spawn_after_flow_wait(self, itask: TaskProxy) -> None:
@@ -1821,6 +1820,19 @@ class TaskPool:
         )
         # Update it with outputs that were already completed.
         self._load_historical_outputs(itask)
+        if not transient:
+            for itask_prereq in itask.state.prerequisites:
+                for key in itask_prereq:
+                    if not itask_prereq[key]:
+                        prereq_cycle, prereq_task, prereq_output_msg = key
+                        itask_prereq[key] = (
+                            self.check_task_output(
+                                prereq_cycle,
+                                prereq_task,
+                                prereq_output_msg,
+                                itask.flow_nums,
+                            )
+                        )
         return itask
 
     def _standardise_prereqs(
