@@ -641,12 +641,12 @@ class WorkflowDatabaseManager:
             }
         )
 
-    def put_insert_abs_output(self, cycle, name, output):
-        """Put INSERT statement for a new abs output."""
+    def put_insert_abs_output(self, cycle, name, message):
+        """Put INSERT statement for a new abs output message."""
         args = {
             "cycle": str(cycle),
             "name": name,
-            "output": output
+            "output": message
         }
         self.db_inserts_map.setdefault(CylcWorkflowDAO.TABLE_ABS_OUTPUTS, [])
         self.db_inserts_map[CylcWorkflowDAO.TABLE_ABS_OUTPUTS].append(args)

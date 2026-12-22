@@ -54,12 +54,12 @@ class PrereqTuple(NamedTuple):
     """A task output in a Prerequisite."""
     point: str
     task: str
-    output: str
+    message: str
 
     def get_id(self, show_output=False) -> str:
         """Get the relative ID of the task in this prereq output."""
         if show_output:
-            return quick_relative_id(self.point, self.task, self.output)
+            return quick_relative_id(self.point, self.task, self.message)
         else:
             return quick_relative_id(self.point, self.task)
 
@@ -68,8 +68,8 @@ class PrereqTuple(NamedTuple):
         """Coerce a tuple to a PrereqTuple."""
         if isinstance(tuple_, PrereqTuple):
             return tuple_
-        point, task, output = tuple_
-        return PrereqTuple(point=str(point), task=task, output=output)
+        point, task, message = tuple_
+        return PrereqTuple(point=str(point), task=task, message=message)
 
 
 SatisfiedState = Literal[
@@ -112,8 +112,7 @@ class Prerequisite:
         self.point = point
 
         # Dictionary of task outputs pertaining to this prerequisite
-        # (i.e. all the outputs on the LHS of the graph arrow).
-        # {('point string', 'task name', 'output'): DEP_STATE_X, ...}
+        # (corresponding to all the outputs on the LHS of the graph arrow).
         self._satisfied: Dict[PrereqTuple, SatisfiedState] = {}
 
         # Expression present only when the OR operator is used.
@@ -156,7 +155,7 @@ class Prerequisite:
         """Register an output with this prerequisite.
 
         Args:
-            key: Tuple of (point, name, output) for a prerequisite task.
+            key: Tuple of (point, name, message) for a prerequisite task.
             value: Dependency satisfaction state (for pre-initial dependencies
                 this should be True).
 
@@ -275,14 +274,14 @@ class Prerequisite:
 
     def satisfy_me(
         self,
-        outputs: Iterable['Tokens'],
+        messages: Iterable['Tokens'],
         mode: RunMode | None = None,
         forced: bool = False,
     ) -> bool:
         """Set the given outputs as satisfied (if they are not already).
 
         Args:
-            outputs: List of outputs to satisfy.
+            messages: List of output messages to satisfy.
             mode: Task run mode.
             forced: If True, records that this should not be undone by
                 `cylc remove`.
@@ -290,9 +289,9 @@ class Prerequisite:
         Returns True if any outputs were newly satisfied.
         """
         ret = False
-        for output in outputs:
+        for message in messages:
             output_tuple = PrereqTuple(
-                output['cycle'], output['task'], output['task_sel']
+                message['cycle'], message['task'], message['task_sel']
             )
             if output_tuple not in self._satisfied:
                 continue
@@ -320,16 +319,16 @@ class Prerequisite:
             )
         conds = []
         num_length = len(str(len(self._satisfied)))
-        for ind, output_tuple in enumerate(sorted(self._satisfied)):
-            t_id = output_tuple.get_id()
+        for ind, prereq_tuple in enumerate(sorted(self._satisfied)):
+            t_id = prereq_tuple.get_id()
             char = str(ind).zfill(num_length)
-            c_msg = self.MESSAGE_TEMPLATE % output_tuple
-            c_val = self._satisfied[output_tuple]
+            c_msg = self.MESSAGE_TEMPLATE % prereq_tuple
+            c_val = self._satisfied[prereq_tuple]
             conds.append(
                 PbCondition(
                     task_proxy=t_id,
                     expr_alias=char,
-                    req_state=output_tuple.output,
+                    req_state=prereq_tuple.message,
                     satisfied=bool(c_val),
                     message=(c_val or 'unsatisfied'),
                 )

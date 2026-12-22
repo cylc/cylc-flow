@@ -17,6 +17,7 @@
 """Task output message manager and constants."""
 
 import ast
+import json
 import re
 from typing import (
     TYPE_CHECKING,
@@ -326,20 +327,17 @@ class TaskOutputs:
         "_message_to_compvar",
         "_completed",
         "_completion_expression",
-        "_forced",
     )
 
     _message_to_trigger: Dict[str, str]  # message: trigger
     _message_to_compvar: Dict[str, str]  # message: completion variable
-    _completed: Dict[str, bool]  # message: is_complete
+    _completed: dict[str, bool | Literal['forced']]  # message: is_complete
     _completion_expression: str
-    _forced: List[str]  # list of messages of force-completed outputs
 
     def __init__(self, tdef: 'Union[TaskDef, str]'):
         self._message_to_trigger = {}
         self._message_to_compvar = {}
         self._completed = {}
-        self._forced = []
 
         if isinstance(tdef, str):
             # abnormal use e.g. from the "cylc show" command
@@ -368,28 +366,22 @@ class TaskOutputs:
         """Return the trigger associated with this message."""
         return self._message_to_trigger[message]
 
-    def set_trigger_complete(
-        self, trigger: str, forced=False
-    ) -> Optional[bool]:
-        """Set the provided output trigger as complete.
+    def set_triggers_complete(
+        self, *triggers: str, forced: bool = False
+    ) -> None:
+        """Set the provided output trigger(s) as complete.
+
+        NOTE: if it's a standard output, use `set_message_complete()` instead,
+        for efficiency.
 
         Args:
-            trigger:
-                The task output trigger to satisfy.
-
-        Returns:
-            True:
-                If the output was unset before.
-            False:
-                If the output was already set.
-            None
-                If the output does not apply.
+            triggers:
+                The task output triggers to satisfy.
 
         """
-        trg_to_msg = {
-            v: k for k, v in self._message_to_trigger.items()
-        }
-        return self.set_message_complete(trg_to_msg[trigger], forced)
+        for message, val in self._message_to_trigger.items():
+            if val in triggers:
+                self.set_message_complete(message, forced)
 
     def set_message_complete(
         self, message: str, forced=False
@@ -415,13 +407,30 @@ class TaskOutputs:
 
         if self._completed[message] is False:
             # output was incomplete
-            self._completed[message] = True
-            if forced:
-                self._forced.append(message)
+            self._completed[message] = 'forced' if forced else True
             return True
 
         # output was already completed
         return False
+
+    def set_from_db_str(self, outputs_str: str) -> None:
+        """Set outputs from a database string representation in the
+        task_outputs table.
+        """
+        outputs: dict[str, str] | list[str] = json.loads(outputs_str)
+        if isinstance(outputs, dict):
+            # {trigger: message} - match triggers, not messages.
+            # The values of the dict may be "(manually completed)" instead of
+            # the actual output message.
+            self.set_triggers_complete(*outputs)
+        else:
+            # BACK COMPAT: In Cylc >8.0.0,<8.3.0, only the task
+            #   messages were stored in the DB as a list.
+            # FROM: 8.0.0
+            # TO: 8.3.0
+            # REMOVE AFTER: https://github.com/cylc/cylc-flow/issues/7339
+            for msg in outputs:
+                self.set_message_complete(msg)
 
     def is_message_complete(self, message: str) -> bool | None:
         """Return True if this message is complete.
@@ -431,7 +440,8 @@ class TaskOutputs:
             * False if the message is not complete.
             * None if the message does not apply to these outputs.
         """
-        return self._completed.get(message)
+        is_complete = self._completed.get(message)
+        return bool(is_complete) if is_complete is not None else None
 
     def get_completed_outputs(self) -> dict[str, str]:
         """Return a dict {trigger: message} of completed outputs.
@@ -441,7 +451,7 @@ class TaskOutputs:
         """
         return {
             self._message_to_trigger[message]: (
-                FORCED_COMPLETION_MSG if message in self._forced else message
+                FORCED_COMPLETION_MSG if is_completed == 'forced' else message
             )
             for message, is_completed in self._completed.items()
             if is_completed
@@ -462,7 +472,9 @@ class TaskOutputs:
 
         """
         for message, is_complete in self._completed.items():
-            yield self._message_to_trigger[message], message, is_complete
+            yield (
+                self._message_to_trigger[message], message, bool(is_complete)
+            )
 
     def is_complete(self) -> bool:
         """Return True if the outputs are complete."""
@@ -475,7 +487,7 @@ class TaskOutputs:
         return CompletionEvaluator(
             expr,
             **{
-                self._message_to_compvar[message]: completed
+                self._message_to_compvar[message]: bool(completed)
                 for message, completed in self._completed.items()
             },
         )

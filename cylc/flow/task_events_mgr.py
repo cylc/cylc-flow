@@ -779,26 +779,26 @@ class TaskEventsManager:
         # (first remove signal: failed/EXIT -> failed)
 
         # Complete the corresponding task output, if there is one.
-        task_output, run_signal = split_run_signal(message)
+        task_message, run_signal = split_run_signal(message)
         job_aborted = (
-            run_signal is not None and task_output == ABORT_MESSAGE_PREFIX
+            run_signal is not None and task_message == ABORT_MESSAGE_PREFIX
         )
         if job_aborted:
-            task_output = TASK_OUTPUT_FAILED
+            task_message = TASK_OUTPUT_FAILED
 
         output_completed: bool | None = False
-        if task_output not in {TASK_OUTPUT_SUBMIT_FAILED, TASK_OUTPUT_FAILED}:
+        if task_message not in {TASK_OUTPUT_SUBMIT_FAILED, TASK_OUTPUT_FAILED}:
             # Do not complete (submit-)failed outputs as there might be
             # retries. We check this in the respective _process_message_x
             # helper functions and complete the outputs there if appropriate.
-            output_completed = (
-                itask.state.outputs.set_message_complete(task_output, forced)
+            output_completed = itask.state.outputs.set_message_complete(
+                task_message, forced
             )
             if output_completed:
-                self.data_store_mgr.delta_task_output(itask, task_output)
+                self.data_store_mgr.delta_task_output(itask, task_message)
 
         for implied in (
-            itask.state.outputs.get_incomplete_implied(task_output)
+            itask.state.outputs.get_incomplete_implied(task_message)
         ):
             # Set submitted and/or started first, if skipped.
             # (whether by forced set, or missed message).
@@ -825,7 +825,7 @@ class TaskEventsManager:
             self._process_message_expired(itask, forced)
             self.spawn_children(itask, TASK_OUTPUT_EXPIRED, forced)
 
-        elif task_output == TASK_OUTPUT_FAILED:
+        elif task_message == TASK_OUTPUT_FAILED:
             if flag == self.FLAG_RECEIVED and itask.state.is_gt(
                 TASK_STATUS_FAILED
             ):
@@ -874,7 +874,9 @@ class TaskEventsManager:
                 self._process_message_submitted(itask, event_time)
             self.spawn_children(itask, TASK_OUTPUT_SUBMITTED, forced)
 
-        elif run_signal is not None and task_output == VACATION_MESSAGE_PREFIX:
+        elif (
+            run_signal is not None and task_message == VACATION_MESSAGE_PREFIX
+        ):
             # Task job preempted into a vacation state
             self._db_events_insert(itask, "vacated", event)
             itask.set_summary_time('started')  # unset
@@ -899,7 +901,7 @@ class TaskEventsManager:
             trigger = itask.state.outputs.get_trigger(message)
             LOG.info(f"[{itask}] completed output {trigger}")
             self.setup_event_handlers(itask, trigger, event)
-            self.spawn_children(itask, task_output, forced)
+            self.spawn_children(itask, task_message, forced)
 
         else:
             # Unhandled messages. These include:
@@ -2073,7 +2075,7 @@ class TaskEventsManager:
     def spawn_children(
         self,
         itask: 'TaskProxy',
-        output: str,
+        message: str,
         forced=False
     ) -> None:
         """Spawn children of this output."""
@@ -2083,4 +2085,4 @@ class TaskEventsManager:
             # Removed-and-killed running tasks end up here as transient
             # after removal from the pool; don't spawn or log completion.
             # Forced spawning from transients is used for "cylc set" outputs.
-            self.spawn_func(itask, output)
+            self.spawn_func(itask, message)

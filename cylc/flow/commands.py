@@ -841,7 +841,7 @@ def _force_trigger_tasks(
             _prereqs = tdef.get_prereqs(icycle)
             # Off-flow prereqs to satisfy, for the triggered flow:
             prereqs_to_set = {
-                PrereqTuple(str(key.point), str(key.task), key.output)
+                PrereqTuple(str(key.point), str(key.task), key.message)
                 for pre in _prereqs
                 for key in pre.keys()
                 if TaskTokens(cycle=key.point, task=key.task) not in group_ids
@@ -855,7 +855,7 @@ def _force_trigger_tasks(
             # Prereqs to satisfy, from already-completed outputs of active
             # group start tasks, for the triggered flow.
             prereqs_to_set.update({
-                PrereqTuple(str(key.point), str(key.task), key.output)
+                PrereqTuple(str(key.point), str(key.task), key.message)
                 for pre in _prereqs
                 for key in pre.keys()
                 if (str(key.point), key.task) in active_completed_outputs

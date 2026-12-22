@@ -21,18 +21,28 @@ import json
 import os
 import sqlite3
 import sys
-from typing import Dict, Iterable, List, Optional, Union
+from typing import (
+    Iterable,
+    List,
+    Optional,
+)
 
 from metomi.isodatetime.exceptions import ISO8601SyntaxError
 
-from cylc.flow.cycling.integer import IntegerInterval, IntegerPoint
+from cylc.flow.cycling.integer import (
+    IntegerInterval,
+    IntegerPoint,
+)
 from cylc.flow.cycling.iso8601 import (
     ISO8601Point,
     WorkflowSpecifics,
     init as iso8601parser_init,
 )
 from cylc.flow.cycling.util import add_offset
-from cylc.flow.exceptions import InputError, PointParsingError
+from cylc.flow.exceptions import (
+    InputError,
+    PointParsingError,
+)
 from cylc.flow.flow_mgr import repr_flow_nums
 from cylc.flow.pathutil import expand_path
 from cylc.flow.rundb import CylcWorkflowDAO
@@ -41,7 +51,10 @@ from cylc.flow.task_outputs import (
     TASK_OUTPUT_FINISHED,
     TASK_OUTPUT_SUCCEEDED,
 )
-from cylc.flow.task_state import TASK_STATE_MAP, TASK_STATUSES_FINAL
+from cylc.flow.task_state import (
+    TASK_STATE_MAP,
+    TASK_STATUSES_FINAL,
+)
 from cylc.flow.util import deserialise_set
 
 
@@ -393,11 +406,18 @@ class CylcWorkflowDBChecker:
         warn_output_fallback = is_trigger
         results = []
         for row in db_res:
-            outputs: Union[Dict[str, str], List[str]] = json.loads(row[2])
+            outputs: dict[str, str] | list[str] = json.loads(row[2])
             if isinstance(outputs, dict):
+                # FIXME: The values of the dict may be "(manually completed)"
+                # instead of the actual output message, so this is broken
+                # in those cases:
                 messages: Iterable[str] = outputs.values()
             else:
-                # Cylc 8 pre 8.3.0 back-compat: list of output messages
+                # BACK COMPAT: In Cylc >8.0.0,<8.3.0, only the task
+                #   messages were stored in the DB as a list.
+                # FROM: 8.0.0
+                # TO: 8.3.0
+                # REMOVE AFTER: https://github.com/cylc/cylc-flow/issues/7339
                 messages = outputs
                 if warn_output_fallback:
                     print(f"WARNING - {output_fallback_msg}", file=sys.stderr)

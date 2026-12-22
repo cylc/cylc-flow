@@ -521,10 +521,13 @@ class TaskPool:
             if flow_nums.intersection(task_flow_nums):
                 # BACK COMPAT: In Cylc >8.0.0,<8.3.0, only the task
                 #   messages were stored in the DB as a list.
-                # from: 8.0.0
-                # to: 8.3.0
-                # remove after: https://github.com/cylc/cylc-flow/issues/7339
+                # FROM: 8.0.0
+                # TO: 8.3.0
+                # REMOVE AFTER: https://github.com/cylc/cylc-flow/issues/7339
                 outputs: dict[str, str] | list[str] = json.loads(task_outputs)
+                # FIXME: The values of the dict may be "(manually completed)"
+                # instead of the actual output message, so this is broken
+                # in those cases:
                 messages = (
                     outputs.values() if isinstance(outputs, dict)
                     else outputs
@@ -534,9 +537,9 @@ class TaskPool:
                     if output_msg in messages
                     else False
                 )
-        else:
-            # no matching entries
-            return False
+
+        # no matching entries
+        return False
 
     def load_restart_task(
         self,
@@ -620,9 +623,8 @@ class TaskPool:
                 TASK_STATUS_FAILED,
                 TASK_STATUS_SUCCEEDED
             ):
-                for message in json.loads(outputs_str):
-                    itask.state.outputs.set_message_complete(message)
-                    self.data_store_mgr.delta_task_output(itask, message)
+                itask.state.outputs.set_from_db_str(outputs_str)
+                self.data_store_mgr.delta_task_output(itask)
 
             if platform_name and status != TASK_STATUS_WAITING:
                 itask.summary['platforms_used'][
@@ -631,34 +633,31 @@ class TaskPool:
                 f"+ {cycle}/{name} {status}{' (held)' if is_held else ''}")
 
             # Update prerequisite satisfaction status from DB
-            sat = {}
-            for prereq_name, prereq_cycle, prereq_output_msg, satisfied in (
-                self.workflow_db_mgr.pri_dao.select_task_prerequisites(
-                    cycle, name, flow_nums,
+            sat = {
+                (preq_cycle, preq_name, preq_output_msg): (
+                    satisfied if satisfied != '0' else False
                 )
-            ):
-                # Prereq satisfaction as recorded in the DB.
-                sat[
-                    (prereq_cycle, prereq_name, prereq_output_msg)
-                ] = satisfied if satisfied != '0' else False
+                for preq_name, preq_cycle, preq_output_msg, satisfied in (
+                    self.workflow_db_mgr.pri_dao.select_task_prerequisites(
+                        cycle, name, flow_nums
+                    )
+                )
+            }
 
             for itask_prereq in itask.state.prerequisites:
-                for key in itask_prereq:
-                    if key in sat:
-                        itask_prereq[key] = sat[key]
+                for prereq_tuple in itask_prereq:
+                    if prereq_tuple in sat:  # noqa: SIM401
+                        itask_prereq[prereq_tuple] = sat[prereq_tuple]
                     else:
                         # This prereq is not in the DB: new dependencies
                         # added to an already-spawned task before restart.
                         # Look through task outputs to see if is has been
                         # satisfied
-                        prereq_cycle, prereq_task, prereq_output_msg = key
-                        itask_prereq[key] = (
-                            self.check_task_output(
-                                prereq_cycle,
-                                prereq_task,
-                                prereq_output_msg,
-                                itask.flow_nums,
-                            )
+                        itask_prereq[prereq_tuple] = self.check_task_output(
+                            prereq_tuple.point,
+                            prereq_tuple.task,
+                            prereq_tuple.message,
+                            itask.flow_nums,
                         )
             for xtrigger_label in itask.state.xtriggers:
                 if ("xtrigger", xtrigger_label, TASK_OUTPUT_SUCCEEDED) in sat:
@@ -1237,8 +1236,12 @@ class TaskPool:
                 if itask.identity not in unsat:
                     unsat[itask.identity] = []
                 unsat[itask.identity].append(
-                    f"{pr.get_id()}:"
-                    f"{self.config.get_taskdef(pr.task).get_output(pr.output)}"
+                    "{}:{}".format(
+                        pr.get_id(),
+                        self.config.get_taskdef(pr.task).get_output(
+                            pr.message
+                        ),
+                    )
                 )
         if unsat:
             LOG.warning(
@@ -1362,8 +1365,8 @@ class TaskPool:
         """
         return self.abort_task_failed
 
-    def spawn_on_output(self, itask: TaskProxy, output: str) -> None:
-        """Spawn child-tasks of given output, into the pool.
+    def spawn_on_output(self, itask: TaskProxy, message: str) -> None:
+        """Spawn child-tasks of given output message, into the pool.
 
         Remove the parent task from the pool if complete.
 
@@ -1382,11 +1385,11 @@ class TaskPool:
         outputs to satisfy any tasks with absolute prerequisites).
 
         Args:
-            output: output to spawn on.
+            message: output message to spawn on.
 
         """
         if (
-            output == TASK_OUTPUT_FAILED
+            message == TASK_OUTPUT_FAILED
             and self.expected_failed_tasks is not None
             and itask.identity not in self.expected_failed_tasks
         ):
@@ -1395,12 +1398,12 @@ class TaskPool:
         children = []
         if itask.flow_nums:
             with suppress(KeyError):
-                children = itask.graph_children[output]
+                children = itask.graph_children[message]
 
         if itask.flow_wait and children:
             LOG.warning(
-                f"[{itask}] not spawning on {output}: flow wait requested")
-            self.remove_if_complete(itask, output)
+                f"[{itask}] not spawning on {message}: flow wait requested")
+            self.remove_if_complete(itask, message)
             return
 
         if status_geq(itask.state.status, TASK_STATUS_PREPARING):
@@ -1411,9 +1414,9 @@ class TaskPool:
         for c_name, c_point, is_abs in children:
             if is_abs:
                 self.abs_outputs_done.add(
-                    (str(itask.point), itask.tdef.name, output))
+                    (str(itask.point), itask.tdef.name, message))
                 self.workflow_db_mgr.put_insert_abs_output(
-                    str(itask.point), itask.tdef.name, output)
+                    str(itask.point), itask.tdef.name, message)
                 self.workflow_db_mgr.process_queued_ops()
 
             c_task = self._get_task_by_id(quick_relative_id(c_point, c_name))
@@ -1449,7 +1452,7 @@ class TaskPool:
 
                 for t in tasks:
                     t.satisfy_me(
-                        [itask.tokens.duplicate(task_sel=output)],
+                        [itask.tokens.duplicate(task_sel=message)],
                         mode=itask.run_mode
                     )
                     self.data_store_mgr.delta_task_prerequisite(t)
@@ -1469,10 +1472,10 @@ class TaskPool:
                 c_task, logging.WARNING, TASK_OUTPUT_EXPIRED
             )
 
-        self.remove_if_complete(itask, output)
+        self.remove_if_complete(itask, message)
 
     def remove_if_complete(
-        self, itask: TaskProxy, output: Optional[str] = None
+        self, itask: TaskProxy, message: Optional[str] = None
     ) -> bool:
         """Remove a finished task if required outputs are complete.
 
@@ -1492,7 +1495,7 @@ class TaskPool:
 
         if not itask.state.outputs.is_complete():
             # Keep incomplete tasks in the pool.
-            if output in TASK_STATUSES_FINAL:
+            if message in TASK_STATUSES_FINAL:
                 # Log based on the output, not the state, to avoid warnings
                 # due to use of "cylc set" to set internal outputs on an
                 # already-finished task.
@@ -1640,24 +1643,7 @@ class TaskPool:
                 if itask.flow_nums.intersection(fnums):
                     # DB row has overlap with itask's flows
                     flow_seen = True
-                    # BACK COMPAT: In Cylc >8.0.0,<8.3.0, only the task
-                    #   messages were stored in the DB as a list.
-                    # from: 8.0.0
-                    # to: 8.3.0
-                    # remove after:
-                    #     https://github.com/cylc/cylc-flow/issues/7339
-                    outputs: dict[str, str] | list[str] = json.loads(
-                        outputs_str
-                    )
-                    if isinstance(outputs, dict):
-                        # {trigger: message} - match triggers, not messages.
-                        # DB may record forced completion rather than message.
-                        for trigger in outputs.keys():
-                            itask.state.outputs.set_trigger_complete(trigger)
-                    else:
-                        # [message] - always the full task message
-                        for msg in outputs:
-                            itask.state.outputs.set_message_complete(msg)
+                    itask.state.outputs.set_from_db_str(outputs_str)
             if not flow_seen:
                 # itask never ran before in its assigned flows
                 self.db_add_new_flow_rows(itask)
@@ -2019,7 +2005,7 @@ class TaskPool:
         """
         # Valid prerequisites as tokens (outputs as task messages).
         valid_pre = {
-            PrereqTuple(key.point, key.task, key.output)
+            PrereqTuple(key.point, key.task, key.message)
             for pre in tdef.get_prereqs(point)
             for key in pre.keys()
         }
@@ -2033,7 +2019,7 @@ class TaskPool:
                 # But log bad ones with triggers, not messages.
                 trg = self.config.get_taskdef(
                     prereq.task
-                ).get_output(prereq.output)
+                ).get_output(prereq.message)
                 LOG.warning(
                     f'{task} does not depend on'
                     f' "{quick_relative_id(prereq.point, prereq.task, trg)}"'
@@ -2070,7 +2056,7 @@ class TaskPool:
     def _set_outputs_itask(
         self,
         itask: 'TaskProxy',
-        outputs: Iterable[str],
+        messages: Iterable[str],
     ) -> bool:
         """Manually set requested outputs on a task proxy and spawn children.
 
@@ -2085,10 +2071,10 @@ class TaskPool:
 
         """
         no_op = True
-        outputs = set(outputs)
+        messages = set(messages)
 
-        if not outputs:
-            outputs = set(
+        if not messages:
+            messages = set(
                 # Set required outputs by default
                 itask.state.outputs.iter_required_messages()
             ) or (
@@ -2098,23 +2084,27 @@ class TaskPool:
         else:
             # --out=skip sets all the outputs that skip mode would.
             skips: Set[str] = set()
-            if RunMode.SKIP.value in outputs:
+            if RunMode.SKIP.value in messages:
                 # Check for broadcasts to task:
-                outputs.remove(RunMode.SKIP.value)
+                messages.remove(RunMode.SKIP.value)
                 bc_mgr = self.task_events_mgr.broadcast_mgr
                 rtconfig = bc_mgr.get_updated_rtconfig(itask)
                 skips = get_skip_mode_outputs(itask, rtconfig)
                 itask.run_mode = RunMode.SKIP
-            outputs = set(
-                self._standardise_outputs(itask.point, itask.tdef, outputs)
+            messages = set(
+                self._standardise_outputs(itask.point, itask.tdef, messages)
             ).union(skips)
 
-        for output in sorted(outputs, key=itask.state.outputs.output_sort_key):
-            if itask.state.outputs.is_message_complete(output):
-                LOG.info(f"output {itask.identity}:{output} completed already")
+        for message in sorted(
+            messages, key=itask.state.outputs.output_sort_key
+        ):
+            if itask.state.outputs.is_message_complete(message):
+                LOG.info(
+                    f"output {itask.identity}:{message} completed already"
+                )
                 continue
             self.task_events_mgr.process_message(
-                itask, logging.INFO, output, forced=True
+                itask, logging.INFO, message, forced=True
             )
             no_op = False
 
