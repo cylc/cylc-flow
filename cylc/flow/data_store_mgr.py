@@ -1583,16 +1583,10 @@ class DataStoreMgr:
             else:
                 itask.flow_nums = flow_nums
                 itask.state_reset(status, silent=True)
-            if (
-                    outputs_str is not None
-                    and itask.state(
-                        TASK_STATUS_RUNNING,
-                        TASK_STATUS_FAILED,
-                        TASK_STATUS_SUCCEEDED
-                    )
+            if outputs_str is not None and itask.state(
+                TASK_STATUS_RUNNING, TASK_STATUS_FAILED, TASK_STATUS_SUCCEEDED
             ):
-                for message in json.loads(outputs_str):
-                    itask.state.outputs.set_message_complete(message)
+                itask.state.outputs.set_from_db_str(outputs_str)
             # Gather tasks with flow id.
             prereq_ids.add(f'{relative_id}/{flow_nums_str}')
 
@@ -2650,7 +2644,7 @@ class DataStoreMgr:
     def delta_task_output(
         self,
         itask: TaskProxy,
-        message: str,
+        message: str | None = None,
     ) -> None:
         """Create delta for change in task proxy output.
 

@@ -35,11 +35,13 @@ from cylc.flow.task_outputs import (
     TASK_OUTPUT_SUCCEEDED,
 )
 
+
 if TYPE_CHECKING:
     from cylc.flow.cycling import (
         PointBase,
         SequenceBase,
     )
+    from cylc.flow.prerequisite import Prerequisite
     from cylc.flow.task_trigger import (
         Dependency,
         TaskTrigger,
@@ -317,9 +319,9 @@ class TaskDef:
                         parent_points.add(trig.get_parent_point(point))
         return parent_points
 
-    def get_prereqs(self, point):
+    def get_prereqs(self, point: 'PointBase') -> 'set[Prerequisite]':
         """Return my prereqs, at point."""
-        prereqs = set()
+        prereqs: set[Prerequisite] = set()
         for seq in self.sequences:
             if not seq.is_valid(point):
                 continue

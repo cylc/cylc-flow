@@ -49,18 +49,18 @@ TASK_STATUS_WAITING = "waiting"
 # Preparing for job submission
 TASK_STATUS_PREPARING = "preparing"
 # Prerequisites unmet for too long - will never be submitted now:
-TASK_STATUS_EXPIRED = "expired"
+TASK_STATUS_EXPIRED = TASK_OUTPUT_EXPIRED
 # Job submitted to run:
-TASK_STATUS_SUBMITTED = "submitted"
+TASK_STATUS_SUBMITTED = TASK_OUTPUT_SUBMITTED
 # Job submission failed:
-TASK_STATUS_SUBMIT_FAILED = "submit-failed"
+TASK_STATUS_SUBMIT_FAILED = TASK_OUTPUT_SUBMIT_FAILED
 # Job submission failed but will try again soon:
 # Job execution started, but not completed yet:
 TASK_STATUS_RUNNING = "running"
 # Job execution completed successfully:
-TASK_STATUS_SUCCEEDED = "succeeded"
+TASK_STATUS_SUCCEEDED = TASK_OUTPUT_SUCCEEDED
 # Job execution failed:
-TASK_STATUS_FAILED = "failed"
+TASK_STATUS_FAILED = TASK_OUTPUT_FAILED
 # Job execution failed, but will try again soon:
 
 TASK_STATUS_DESC = {
