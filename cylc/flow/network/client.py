@@ -298,6 +298,12 @@ class WorkflowRuntimeClient(  # type: ignore[misc]
         # Timeout is in milliseconds.
         self.socket.setsockopt(zmq.LINGER, 1000 * self.DEFAULT_TIMEOUT)
 
+        # allow more time for reconnect
+        self.socket.setsockopt(zmq.RECONNECT_IVL_MAX, 5000)
+
+        # send heartbeat to keep connections active
+        self.socket.setsockopt(zmq.HEARTBEAT_IVL, 20_000)
+
         # create a poller to handle timeouts
         self.poller = zmq.Poller()
         self.poller.register(self.socket, zmq.POLLIN)
