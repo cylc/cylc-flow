@@ -1,0 +1,32 @@
+[scheduling]
+    [[queues]]
+        [[[local]]]
+            limit = 2
+            members = LOCAL_TEST_HOST
+
+[runtime]
+    # host on shared network - should be ~equiv to VDI setup
+    # (just make sure you aren't using the same host as a test platform!)
+    [[LOCAL_TEST_HOST]]
+        platform = cazmetomidev1
+        execution time limit = PT1H30M
+        [[[environment]]]
+            TEST_PARALLELISM = 4
+            TEST_RETRY_PARALLELISM = 2
+            TEST_RETRY_ETL = PT30M
+
+    # batch system - Cylc ports CLOSED - so suitable only for localhost
+    # platform testing (not currently enabled)
+    [[REMOTE_TEST_HOST]]
+        platform = spice
+        execution time limit = PT1H
+        [[[environment]]]
+            TEST_PARALLELISM = 8
+            TEST_RETRY_PARALLELISM = 2
+            TEST_RETRY_ETL = PT30M
+        [[[directives]]]
+            --tasks = 10
+            --mem = 4Gb
+
+    [[<platform>]]
+        inherit = LOCAL_TEST_HOST
