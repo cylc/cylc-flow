@@ -319,28 +319,16 @@ def test_get_symlink_dirs(
     'flow_file_target, suiterc_exists, err, expected_file',
     [
         pytest.param(
-            WorkflowFiles.SUITE_RC, True, None, WorkflowFiles.FLOW_FILE,
-            id="flow.cylc symlinked to suite.rc"
+            'foo.cylc', True, WorkflowFilesError, None,
+            id="flow.cylc symlinked to file, suite.rc exists"
         ),
         pytest.param(
-            WorkflowFiles.SUITE_RC, False, WorkflowFilesError, None,
-            id="flow.cylc symlinked to non-existent suite.rc"
+            'foo.cylc', False, None, WorkflowFiles.FLOW_FILE,
+            id="flow.cylc symlinked to file, no suite.rc"
         ),
         pytest.param(
-            'inside.cylc', True, WorkflowFilesError, None,
-            id="flow.cylc symlinked to file in run dir, suite.rc exists"
-        ),
-        pytest.param(
-            'inside.cylc', False, None, WorkflowFiles.FLOW_FILE,
-            id="flow.cylc symlinked to file in run dir, no suite.rc"
-        ),
-        pytest.param(
-            '../outside.cylc', True, WorkflowFilesError, None,
-            id="flow.cylc symlinked to file outside, suite.rc exists"
-        ),
-        pytest.param(
-            '../outside.cylc', False, None, WorkflowFiles.FLOW_FILE,
-            id="flow.cylc symlinked to file outside, no suite.rc"
+            'non-exist.cylc', False, WorkflowFilesError, None,
+            id="flow.cylc broken symlink, no suite.rc"
         ),
         pytest.param(
             None, True, None, WorkflowFiles.SUITE_RC,
@@ -374,8 +362,7 @@ def test_check_flow_file_symlinks(
     flow_file = run_dir / WorkflowFiles.FLOW_FILE
     suiterc = run_dir / WorkflowFiles.SUITE_RC
     run_dir.mkdir()
-    (run_dir / '../outside.cylc').touch()
-    (run_dir / 'inside.cylc').touch()
+    (run_dir / 'foo.cylc').touch()
     if suiterc_exists:
         suiterc.touch()
     if flow_file_target:
@@ -431,30 +418,21 @@ def test_check_flow_file__flow_cylc_and_suite_rc(
         check_flow_file(tmp_path, allow_suite_rc=True)
 
 
+@pytest.mark.parametrize('allow_suite_rc', [True, False])
 def test_check_flow_file__flow_cylc_symlink(
-    flow_cylc,
-    suite_rc,
-    caplog,
-    tmp_path,
-    log_filter,
+    flow_cylc: Path, suite_rc: Path, tmp_path: Path, allow_suite_rc
 ):
     """flow.cylc -> suite.rc"""
     suite_rc.touch()
     flow_cylc.symlink_to(suite_rc)
     with pytest.raises(
         WorkflowFilesError,
-        match=rf'{WorkflowFiles.SUITE_RC} found',
+        match=(
+            rf"Both {WorkflowFiles.FLOW_FILE} and {WorkflowFiles.SUITE_RC} "
+            r"are present"
+        ),
     ):
-        check_flow_file(tmp_path, allow_suite_rc=False)
-
-    caplog.clear()
-    assert check_flow_file(tmp_path, allow_suite_rc=True) == flow_cylc
-    assert log_filter(
-        contains=(
-            f'{WorkflowFiles.FLOW_FILE} is a symlink to'
-            f' {WorkflowFiles.SUITE_RC}'
-        )
-    )
+        check_flow_file(tmp_path, allow_suite_rc)
 
 
 def test_check_flow__suite_rc(
