@@ -215,7 +215,6 @@ class TaskRemoteMgr:
 
         Call "cylc remote-init" to install workflow items to remote:
             ".service/contact": For TCP task communication
-            "python/": if source exists
 
         Args:
             platform: A dict containing settings relating to platform used in

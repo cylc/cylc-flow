@@ -100,6 +100,7 @@ from cylc.flow.hostuserutil import (
     is_remote_platform,
 )
 from cylc.flow.id import Tokens
+from cylc.flow.job_runner_mgr import JobRunnerManager
 from cylc.flow.log_level import (
     verbosity_to_env,
     verbosity_to_opts,
@@ -382,12 +383,9 @@ class Scheduler:
                 workflow_files.get_workflow_srv_dir(self.workflow), 'etc',
             ),
         )
-        # Add python dirs to sys.path
-        for sub_dir in ["python", os.path.join("lib", "python")]:
-            # TODO - eventually drop the deprecated "python" sub-dir.
-            workflow_py = os.path.join(self.workflow_run_dir, sub_dir)
-            if os.path.isdir(workflow_py):
-                sys.path.append(os.path.join(self.workflow_run_dir, sub_dir))
+        JobRunnerManager.add_local_lib_python_to_sys_path(
+            self.workflow_run_dir
+        )
 
     async def initialise(self):
         """Initialise the components and sub-systems required to run the flow.
