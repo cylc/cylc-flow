@@ -26,9 +26,9 @@ create_test_global_config "" "
     hosts = localhost
     job runner = my_background
     install target = localhost
-  [[testme2]]
+  [[testme_depr]]
     hosts = localhost
-    job runner = my_background2
+    job runner = my_background_depr
     install target = localhost
 "
 

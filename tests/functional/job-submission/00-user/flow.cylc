@@ -4,9 +4,11 @@
         R1 = foo & bar
 
 [runtime]
-    [[root]]
-        script = true # quick
     [[foo]]
         platform = testme
+
+    # BACK COMPAT: support for job runner handlers located in just `python` sub-dir
+    # FROM: < 6.8.0
+    # REMOVE AT: 8.9
     [[bar]]
-        platform = testme2
+        platform = testme_depr

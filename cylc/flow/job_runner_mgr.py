@@ -131,12 +131,23 @@ class JobRunnerManager():
     _INSTANCES: dict = {}
 
     @classmethod
-    def configure_workflow_run_dir(cls, workflow_run_dir):
-        """Add local python module paths if not already done."""
+    def add_local_lib_python_to_sys_path(cls, workflow_run_dir: str | Path):
+        """Add local python module paths if not already done.
+
+        This is needed to support custom job runner handlers.
+        """
+        # BACK COMPAT: support for just `python` sub-dir
+        # FROM: < 6.8.0
+        # REMOVE AT: 8.9
         for sub_dir in ["python", os.path.join("lib", "python")]:
-            # TODO - eventually drop the deprecated "python" sub-dir.
             workflow_py = os.path.join(workflow_run_dir, sub_dir)
             if os.path.isdir(workflow_py) and workflow_py not in sys.path:
+                if sub_dir == "python":
+                    LOG.warning(
+                        "Support for the deprecated 'python' sub-directory "
+                        "inside the workflow run directory will be removed at "
+                        "Cylc 8.9. Use 'lib/python' instead."
+                    )
                 sys.path.append(workflow_py)
 
     def __init__(self, clean_env=False, env=None, path=None):
@@ -213,7 +224,9 @@ class JobRunnerManager():
         # command for a particular job is successful or not.
         if "$" in job_log_root:
             job_log_root = os.path.expandvars(job_log_root)
-        self.configure_workflow_run_dir(job_log_root.rsplit(os.sep, 2)[0])
+        self.add_local_lib_python_to_sys_path(
+            job_log_root.rsplit(os.sep, 2)[0]
+        )
         now = get_current_time_string()
         for job_log_dir in job_log_dirs:
             ret_code, err = self.job_kill(
@@ -236,7 +249,9 @@ class JobRunnerManager():
         """
         if "$" in job_log_root:
             job_log_root = os.path.expandvars(job_log_root)
-        self.configure_workflow_run_dir(job_log_root.rsplit(os.sep, 2)[0])
+        self.add_local_lib_python_to_sys_path(
+            job_log_root.rsplit(os.sep, 2)[0]
+        )
 
         ctx_list = []  # Contexts for all relevant jobs
         ctx_list_by_job_runner = {}  # {job_runner_name1: [ctx1, ...], ...}
@@ -295,7 +310,9 @@ class JobRunnerManager():
         """
         if "$" in job_log_root:
             job_log_root = os.path.expandvars(job_log_root)
-        self.configure_workflow_run_dir(job_log_root.rsplit(os.sep, 2)[0])
+        self.add_local_lib_python_to_sys_path(
+            job_log_root.rsplit(os.sep, 2)[0]
+        )
         if remote_mode:
             items = self._jobs_submit_prep_by_stdin(job_log_root, job_log_dirs)
         else:
@@ -328,7 +345,9 @@ class JobRunnerManager():
 
         """
         # WORKFLOW_RUN_DIR/log/job/CYCLE/TASK/SUBMIT/job.status
-        self.configure_workflow_run_dir(st_file_path.rsplit(os.sep, 6)[0])
+        self.add_local_lib_python_to_sys_path(
+            st_file_path.rsplit(os.sep, 6)[0]
+        )
         try:
             with open(st_file_path) as st_file:
                 for line in st_file:
