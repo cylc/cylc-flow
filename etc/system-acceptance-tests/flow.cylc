@@ -1,0 +1,70 @@
+#!Jinja2
+
+{% do assert(environ.get('CONDA_DEFAULT_ENV'), 'Please activate your Cylc Conda environment.') %}
+{% do assert(CYLC_SITE, 'Please configure/set "CYLC_SITE" template variable.') %}
+
+{% from "util" import get_platforms, get_paths %}
+{% set PATHS = get_paths(CYLC_WORKFLOW_SRC_DIR) %}
+
+{% set test_platforms = get_platforms() %}
+{% set tests = tests | default(['tests/functional/', 'tests/flakyfunctional']) %}
+
+
+[task parameters]
+    platform = {{ test_platforms | join(", ") }}
+    [[templates]]
+        platform = %(platform)s
+
+
+[scheduling]
+    [[graph]]
+        R1 = """
+            filter_tests => <platform>
+        """
+
+
+[runtime]
+    [[root]]
+        pre-script = cd "{{ PATHS.cylc_wc }}"
+        [[[environment]]]
+            ALL_TESTS = $CYLC_WORKFLOW_SHARE_DIR/all-tests
+            REMOTE_ONLY_TESTS = $CYLC_WORKFLOW_SHARE_DIR/remote-only-tests
+            LOCAL_ONLY_TESTS = $CYLC_WORKFLOW_SHARE_DIR/local-only-tests
+            CYLC_ENV_NAME = {{ environ['CYLC_ENV_NAME'] }}
+
+    [[filter_tests]]
+        script = """
+            set -x
+            {{ PATHS.ctb }} --dry {{ tests | join(' ') }} > "$ALL_TESTS"
+            grep -l --color=never REQUIRE_PLATFORM $(cat "$ALL_TESTS") > "$REMOTE_ONLY_TESTS"
+            grep -L --color=never REQUIRE_PLATFORM $(cat "$ALL_TESTS") > "$LOCAL_ONLY_TESTS"
+        """
+
+    [[<platform>]]
+        script = """
+            # NOTE: "conda run" seems to cause buffering issues
+            set +eu
+            conda activate '{{ environ['CONDA_DEFAULT_ENV'] }}'
+            set -eu
+
+            if [[ $CYLC_TASK_TRY_NUMBER == 1 ]]; then
+                STATE_ARG='--state=save'
+            else
+                STATE_ARG='--state=save,failed'
+            fi
+
+            stdbuf --output=0 --error=0 "{{ PATHS.ctb }}" -p "$PLATFORM" -j "$TEST_PARALLELISM" "$STATE_ARG" $(cat $REMOTE_ONLY_TESTS)
+        """
+        err-script = """
+            cylc broadcast "${CYLC_WORKFLOW_ID}" \
+                -n "${CYLC_TASK_NAME}" \
+                -s "execution time limit=$TEST_RETRY_ETL" \
+                -s "[environment]TEST_PARALLELISM=$TEST_RETRY_PARALLELISM"
+        """
+        execution time limit = PT1H
+        execution retry delays = PT10S
+        [[[environment]]]
+            PLATFORM = %(platform)s
+
+
+{% include "site/" ~ CYLC_SITE ~ ".cylc" %}
