@@ -46,6 +46,7 @@ from cylc.flow import (
     LOG,
     __version__,
 )
+from cylc.flow.cfgspec.glbl_cfg import glbl_cfg
 from cylc.flow.parsec.OrderedDict import OrderedDictWithDefaults
 from cylc.flow.parsec.exceptions import (
     FileParseError,
@@ -289,6 +290,11 @@ def process_plugins(fpath: 'str | Path', opts: 'Values'):
     # Don't run this on global configs:
     if fpath.name == 'global.cylc':
         return extra_vars
+
+    # Load the global config before running any plugins, so a bad
+    # global.cylc is reported as a config error rather than as a plugin error
+    # from the first plugin that loads it (e.g. global_template_variables).
+    glbl_cfg()
 
     # Run entry point pre_configure items, trying to merge values with each.:
     for entry_point, plugin_result in run_plugins(

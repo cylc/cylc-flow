@@ -22,8 +22,10 @@ from random import random
 
 import pytest
 
+from cylc.flow.cfgspec.glbl_cfg import glbl_cfg
+from cylc.flow.cfgspec.globalcfg import GlobalConfig
 from cylc.flow.exceptions import PluginError
-from cylc.flow.parsec.exceptions import ParsecError
+from cylc.flow.parsec.exceptions import IllegalItemError, ParsecError
 from cylc.flow.parsec.fileparse import process_plugins
 
 
@@ -179,3 +181,35 @@ def test_pre_configure_multiple_compatible(monkeypatch, plugins):
     )
     extra_vars = process_plugins('/', None)
     assert extra_vars['templating_detected'] == 'a'
+
+
+@EntryPointWrapper
+def pre_configure_load_global_config(*_, **__):
+    """Plugin that loads the global config.
+
+    Like the built-in global_template_variables plugin.
+    """
+    glbl_cfg().get(['template variables'])
+    return {}
+
+
+def test_bad_global_config_reported_before_plugins(tmp_path, monkeypatch):
+    """A bad global.cylc should not be reported as a plugin error.
+
+    The global config is loaded before any pre_configure plugin runs, so an
+    invalid global.cylc surfaces as its own validation error instead of being
+    wrapped in a PluginError attributed to the first plugin that loads it.
+    """
+    (tmp_path / 'global.cylc').write_text('[wombat]\n')
+    monkeypatch.setenv('CYLC_CONF_PATH', str(tmp_path))
+    monkeypatch.setattr(GlobalConfig, '_DEFAULT', None)
+    monkeypatch.setattr(
+        'cylc.flow.plugins.iter_entry_points',
+        lambda namespace: (
+            [pre_configure_load_global_config]
+            if namespace == 'cylc.pre_configure'
+            else []
+        )
+    )
+    with pytest.raises(IllegalItemError):
+        process_plugins(tmp_path / 'flow.cylc', None)
