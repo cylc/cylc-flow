@@ -1,0 +1,37 @@
+[meta]
+    description = """
+        If the workflow runs slowly and the cycle time gets behind the real
+        world (wallclock) time, then it will skip cycles until it catches up.
+
+        Either a cycle runs or it is skipped.
+
+        When you start this workflow, the first cycle will be 5 minutes ago,
+        so will immediately expire allowing the workflow to quickly catch up
+        to the current time.
+    """
+
+[scheduler]
+    allow implicit tasks = True
+
+[scheduling]
+    # Start the workflow from 5 minutes ago.
+    initial cycle point = -PT5M
+    # Avoid running forever.
+    final cycle point = +PT3H
+
+    # The "start" task will "expire" if the cycle time falls more than 10s
+    # behind the wallclock time. We must add a delay here otherwise the task
+    # may not have time to submit after the wallclock time is reached.
+    [[special tasks]]
+        clock-expire = start(PT10S)
+
+    [[graph]]
+        PT1M = """
+            # The chain of tasks we want to start running once the wallclock
+            # time matches the cycle time.
+            @wall_clock => start => do_work => housekeep
+
+            # Wait for the previous cycle to either complete or expire before
+            # continuing onto the next cycle.
+            housekeep[-PT1M] | start[-PT1M]:expired? => start
+        """

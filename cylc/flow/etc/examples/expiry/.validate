@@ -108,6 +108,44 @@ test_three () {
 }
 
 
+test_four() {
+    ID="$(< /dev/urandom tr -dc A-Za-z | head -c6 || true)"
+
+    # start the workflow
+    cylc vip \
+        --check-circular \
+        --no-detach \
+        --final-cycle-point=PT6M \
+        --no-run-name \
+        --workflow-name "$ID" \
+        ./four
+
+    # The first 5 or 6 start tasks should have expired. Due to the cycle point
+    # being rounded down to the minute we don't know which.
+    if [ "$(grep --count 'start.*(internal)expired' "$HOME/cylc-run/$ID/log/scheduler/log")" -eq 5 ]
+    then
+        # Two cycles of live tasks ran.
+        test "$(grep --count 'do_work.*succeeded' "$HOME/cylc-run/$ID/log/scheduler/log")" -eq 2
+        test "$(grep --count 'housekeep.*succeeded' "$HOME/cylc-run/$ID/log/scheduler/log")" -eq 2
+    elif [ "$(grep --count 'start.*(internal)expired' "$HOME/cylc-run/$ID/log/scheduler/log")" -eq 6 ]
+    then
+        # One cycle of live tasks ran.
+        test "$(grep --count 'do_work.*succeeded' "$HOME/cylc-run/$ID/log/scheduler/log")" -eq 1
+        test "$(grep --count 'housekeep.*succeeded' "$HOME/cylc-run/$ID/log/scheduler/log")" -eq 1
+    else
+        # Unexpected number of expired tasks.
+        exit 1
+    fi
+
+    # lint
+    cylc lint "$ID"
+
+    # clean up
+    cylc clean "$ID"
+}
+
+
 test_one
 test_two
 test_three
+test_four
