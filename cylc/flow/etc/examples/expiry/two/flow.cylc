@@ -16,7 +16,7 @@
     allow implicit tasks = True
 
 [scheduling]
-    # start the workflow at 00:00am this morning
+    # the first cycle will be one minute ahead of the wallclock time.
     initial cycle point = PT1M
 
     # any task in the workflow will "expire" rather than run if the cycle
