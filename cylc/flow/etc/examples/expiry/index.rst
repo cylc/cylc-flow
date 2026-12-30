@@ -77,3 +77,24 @@ more quickly.
 
 .. literalinclude:: three/flow.cylc
    :language: cylc
+
+Example 4: Using expiry with clock-triggers
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+If the workflow gets behind the real-world time, skip whole cycles of tasks
+until it catches up. Once caught up the workflow will wait for the real-world
+time to match the cycle time before starting the next cycle.
+
+When using expiry with tasks that wait for a certain real-world time before
+running you must include a delay before expiry, as otherwise the task may
+expire before it can be run.
+
+.. admonition:: Get a copy of this example
+   :class: hint
+
+   .. code-block:: console
+
+      $ cylc get-resources examples/expiry/four
+
+.. literalinclude:: four/flow.cylc
+   :language: cylc
