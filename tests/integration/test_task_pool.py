@@ -2383,6 +2383,7 @@ async def test_prereq_check(flow, scheduler, run, complete):
             'graph': {
                 'R1': '''
                 one => two
+                a:fail? => two
                 '''
             }
         }
@@ -2399,6 +2400,8 @@ async def test_prereq_check(flow, scheduler, run, complete):
             commands.remove_tasks(schd, ['1/two'], []))
 
         a = schd.pool.spawn_task('two', IntegerPoint('1'), {1})
+
+        assert 1==0
 
         assert a.prereqs_are_satisfied() is True
 
