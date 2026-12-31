@@ -1626,7 +1626,7 @@ class TaskPool:
         NOTE this creates a task_states/task_outputs DB entry if not present.
         """
         info = list(
-            self.workflow_db_mgr.pri_dao.select_task_outputs(
+            self.workflow_db_mgr.pri_dao.select_tasks_and_prereqs(
                 itask.tdef.name, str(itask.point)
             )
         )
@@ -1635,7 +1635,7 @@ class TaskPool:
             self.db_add_new_flow_rows(itask)
         else:
             flow_seen = False
-            for outputs_str, fnums in info:
+            for outputs_str, fnums, _, _, _ in info:
                 # (if fnums is empty, it means the 'none' flow)
                 if itask.flow_nums.intersection(fnums):
                     # DB row has overlap with itask's flows
@@ -1661,6 +1661,7 @@ class TaskPool:
             if not flow_seen:
                 # itask never ran before in its assigned flows
                 self.db_add_new_flow_rows(itask)
+        return info
 
     def spawn_task(
         self,
@@ -1820,16 +1821,11 @@ class TaskPool:
             ),
         )
         # Update it with outputs that were already completed.
-        self._load_historical_outputs(itask)
+        outs_and_prereqs = self._load_historical_outputs(itask)
         if not transient:
-            trueOut = self.workflow_db_mgr.pri_dao.select_tasks_and_prereqs(
-                taskdef.name,
-                str(list(flow_nums))
-            )
-
-            for (prereq_name, cycle, satisfied,
-                 prereq_output, task_outputs) in trueOut:
-                temp_key = PrereqTuple(point=cycle, task=prereq_name,
+            for (prereq_name, _, satisfied,
+                 prereq_output, task_outputs) in outs_and_prereqs:
+                temp_key = PrereqTuple(point=str(point), task=prereq_name,
                                        output=prereq_output)
                 for itask_prereq in itask.state.prerequisites:
                     for key in itask_prereq:
