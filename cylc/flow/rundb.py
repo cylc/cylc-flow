@@ -893,6 +893,37 @@ class CylcWorkflowDAO:
         ):
             yield (outputs, deserialise_set(flow_nums))
 
+    def select_tasks_and_prereqs(
+        self, name: str, point: str
+    ) -> 'Iterator[tuple[str, str, str, str, set]]':
+        """Select outputs and details for a tasks prereqs
+
+        Yields: (prereq_name, cycle, satisfied, prereq_output, task_outputs)
+        """
+        stmt = rf"""
+            SELECT
+                p.prereq_name,
+                o.flow_nums,
+                p.satisfied,
+                p.prereq_output,
+                o.outputs
+            FROM
+                {self.TABLE_TASK_OUTPUTS} as o
+            RIGHT JOIN {self.TABLE_TASK_PREREQUISITES} AS p ON
+                o.name = p.prereq_name AND
+                o.cycle = p.prereq_cycle AND
+                o.flow_nums = p.flow_nums
+            WHERE
+                p.name == ? AND
+                o.cycle == ? AND
+                p.satisfied != 0
+        """  # nosec B608 (table name is code constant)
+        for (prereq_name, flow_nums, satisfied,
+             prereq_output, outputs) in self.connect().execute(
+            stmt, (name, point)
+        ):
+            yield (prereq_name, flow_nums, satisfied, prereq_output, outputs)
+
     def select_xtriggers_for_restart(self, callback):
         stmt = rf'''
             SELECT

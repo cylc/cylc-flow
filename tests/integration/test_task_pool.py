@@ -2371,6 +2371,38 @@ async def test_start_tasks_restart(flow, scheduler, start):
         assert next_foo.state.prerequisites_all_satisfied()
 
 
+async def test_prereq_check(flow, scheduler, run, complete):
+    """It should check any currently unsatisfied prerequisites DB entries.
+
+    See https://github.com/cylc/cylc-flow/issues/7156
+
+    """
+    cfg = {
+        'scheduling': {
+            'initial cycle point': '1',
+            'graph': {
+                'R1': '''
+                one => two
+                '''
+            }
+        }
+    }
+    id_ = flow(cfg)
+    schd = scheduler(id_,
+                     paused_start=False,)
+    async with run(schd):
+        one = schd.pool.get_tasks()[0]
+        await complete(schd, one.identity)
+        await commands.run_cmd(
+            commands.remove_tasks(schd, ['1/one'], []))
+        await commands.run_cmd(
+            commands.remove_tasks(schd, ['1/two'], []))
+
+        a = schd.pool.spawn_task('two', IntegerPoint('1'), {1})
+
+        assert a.prereqs_are_satisfied() is True
+
+
 async def test_clock_expire_with_runahead(
     flow,
     scheduler,

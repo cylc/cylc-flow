@@ -1821,6 +1821,31 @@ class TaskPool:
         )
         # Update it with outputs that were already completed.
         self._load_historical_outputs(itask)
+        if not transient:
+            trueOut = self.workflow_db_mgr.pri_dao.select_tasks_and_prereqs(
+                taskdef.name,
+                str(point)
+            )
+
+            for (prereq_name, _, satisfied,
+                 prereq_output, task_outputs) in trueOut:
+                temp_key = PrereqTuple(point=str(point), task=prereq_name,
+                                       output=prereq_output)
+                for itask_prereq in itask.state.prerequisites:
+                    for key in itask_prereq:
+                        if key != temp_key:
+                            continue
+                        if not itask_prereq[temp_key]:
+                            outs: dict[str, str] | list[str] = (
+                                json.loads(task_outputs)
+                            )
+                            messages = (
+                                outs.values() if isinstance(outs, dict)
+                                else outs
+                            )
+                            if prereq_output in messages:
+                                itask_prereq[temp_key] = satisfied
+
         return itask
 
     def _standardise_prereqs(
