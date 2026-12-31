@@ -915,8 +915,7 @@ class CylcWorkflowDAO:
                 o.flow_nums = p.flow_nums
             WHERE
                 p.name == ? AND
-                o.cycle == ? AND
-                p.satisfied != 0
+                o.cycle == ?
         """  # nosec B608 (table name is code constant)
         for (prereq_name, flow_nums, satisfied,
              prereq_output, outputs) in self.connect().execute(

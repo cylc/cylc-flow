@@ -1620,15 +1620,13 @@ class TaskPool:
 
         return submit_num, status, flow_wait
 
-    def _load_historical_outputs(
-            self, itask: 'TaskProxy'
-    ) -> 'List[tuple[str, str, str, str, set]]':
+    def _load_historical_outputs(self, itask: 'TaskProxy') -> None:
         """Load a task's historical outputs from the DB.
 
         NOTE this creates a task_states/task_outputs DB entry if not present.
         """
         info = list(
-            self.workflow_db_mgr.pri_dao.select_tasks_and_prereqs(
+            self.workflow_db_mgr.pri_dao.select_task_outputs(
                 itask.tdef.name, str(itask.point)
             )
         )
@@ -1637,7 +1635,7 @@ class TaskPool:
             self.db_add_new_flow_rows(itask)
         else:
             flow_seen = False
-            for outputs_str, fnums, _, _, _ in info:
+            for outputs_str, fnums in info:
                 # (if fnums is empty, it means the 'none' flow)
                 if itask.flow_nums.intersection(fnums):
                     # DB row has overlap with itask's flows
@@ -1663,7 +1661,6 @@ class TaskPool:
             if not flow_seen:
                 # itask never ran before in its assigned flows
                 self.db_add_new_flow_rows(itask)
-        return info
 
     def spawn_task(
         self,
@@ -1823,10 +1820,15 @@ class TaskPool:
             ),
         )
         # Update it with outputs that were already completed.
-        outs_and_prereqs = self._load_historical_outputs(itask)
+        self._load_historical_outputs(itask)
         if not transient:
+            trueOut = self.workflow_db_mgr.pri_dao.select_tasks_and_prereqs(
+                taskdef.name,
+                str(point)
+            )
+
             for (prereq_name, _, satisfied,
-                 prereq_output, task_outputs) in outs_and_prereqs:
+                 prereq_output, task_outputs) in trueOut:
                 temp_key = PrereqTuple(point=str(point), task=prereq_name,
                                        output=prereq_output)
                 for itask_prereq in itask.state.prerequisites:
