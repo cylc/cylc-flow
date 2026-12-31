@@ -92,7 +92,6 @@ from cylc.flow.util import deserialise_set
 from cylc.flow.scripts.set import XTRIGGER_PREREQ_PREFIX
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from cylc.flow.config import WorkflowConfig
     from cylc.flow.cycling import (
         IntervalBase,
@@ -1623,7 +1622,7 @@ class TaskPool:
 
     def _load_historical_outputs(
             self, itask: 'TaskProxy'
-    ) -> 'Iterator[tuple[str, str, str, str, set]]':
+    ) -> 'List[tuple[str, str, str, str, set]]':
         """Load a task's historical outputs from the DB.
 
         NOTE this creates a task_states/task_outputs DB entry if not present.
