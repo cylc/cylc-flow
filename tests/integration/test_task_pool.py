@@ -2383,7 +2383,6 @@ async def test_prereq_check(flow, scheduler, run, complete):
             'graph': {
                 'R1': '''
                 one => two
-                otherone => two
                 '''
             }
         }
