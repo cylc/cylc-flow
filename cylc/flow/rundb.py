@@ -895,10 +895,10 @@ class CylcWorkflowDAO:
 
     def select_tasks_and_prereqs(
         self, name: str, flow_nums: str
-    ) -> 'Iterator[tuple[FlowNums, str]]':
-        """Select task outputs for each flow.
+    ) -> 'Iterator[tuple[str, str, str, str, set]]':
+        """Select outputs and details for a tasks prereqs
 
-        Yields: (outputs_dict_str, flow_nums_set)
+        Yields: (prereq_name, cycle, satisfied, prereq_output, task_outputs)
         """
         stmt = rf"""
             SELECT

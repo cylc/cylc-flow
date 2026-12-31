@@ -1774,6 +1774,7 @@ class TaskPool:
             # only add new flow rows if this task has not run before
             # see https://github.com/cylc/cylc-flow/pull/6821
             self.db_add_new_flow_rows(itask)
+
         return itask
 
     def _spawn_after_flow_wait(self, itask: TaskProxy) -> None:
