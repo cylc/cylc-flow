@@ -1821,153 +1821,31 @@ class TaskPool:
         # Update it with outputs that were already completed.
         self._load_historical_outputs(itask)
         if not transient:
-            keys = []
-            for itask_prereq in itask.state.prerequisites:
-                for key in itask_prereq:
-                    LOG.warning(f"key: {key}, {type(key)}, {itask_prereq[key]}, {type(itask_prereq[key])}, {type(itask_prereq)}")
-                    prereq_cycle, prereq_task, prereq_output_msg = key
-                    prereq = self.workflow_db_mgr.pri_dao.select_task_prerequisites(
-                        prereq_cycle, taskdef.name, str(list(flow_nums)))
-                    LOG.warning(f"prereq: {prereq}")
-                    prereq = self.workflow_db_mgr.pri_dao.select_task_prerequisites_all(
-                                            prereq_cycle, taskdef.name)
-                    LOG.warning(f"prereqall: {prereq}{point}{prereq_cycle} {taskdef.name} {list(flow_nums)}")
-                    if not itask_prereq[key]:
-                        keys.append(key)
+            trueOut = self.workflow_db_mgr.pri_dao.select_tasks_and_prereqs(
+                taskdef.name,
+                str(list(flow_nums))
+            )
 
-            trueOut = self.workflow_db_mgr.pri_dao.select_tasks_and_prereqs(taskdef.name, str(list(flow_nums)))
-            #LOG.warning(f"trueOut: {list(trueOut)}")
-
-            for prereq_name, cycle, satisfied, prereq_output, outputs in trueOut:
-                LOG.warning(f"Looking for shit {prereq_name}, {cycle}, {satisfied}, {prereq_output}, {outputs}")
-                temp_key = PrereqTuple(point=cycle, task=prereq_name, output=prereq_output)
-                LOG.warning(f"temp_key: {temp_key}, {type(temp_key)}")
+            for (prereq_name, cycle, satisfied,
+                 prereq_output, task_outputs) in trueOut:
+                temp_key = PrereqTuple(point=cycle, task=prereq_name,
+                                       output=prereq_output)
                 for itask_prereq in itask.state.prerequisites:
                     for key in itask_prereq:
                         if key != temp_key:
                             continue
                         if not itask_prereq[temp_key]:
-                            outs: dict[str, str] | list[str] = json.loads(outputs)
+                            outs: dict[str, str] | list[str] = (
+                                json.loads(task_outputs)
+                            )
                             messages = (
                                 outs.values() if isinstance(outs, dict)
                                 else outs
                             )
-                            LOG.warning(f"FOUND somwitnh{messages} {prereq_output}")
                             if prereq_output in messages:
                                 itask_prereq[temp_key] = satisfied
 
-            """
-            outputs = self.workflow_db_mgr.pri_dao.select_tasks_all_outputs(
-                keys, str(list(flow_nums)))
-            #print(output)
-            for flowNums, out, name in outputs:
-                for itask_prereq in itask.state.prerequisites:
-                    for key in itask_prereq:
-                        _, prereq_task, pre_out_msg = key
-                        outs: dict[str, str] | list[str] = json.loads(out)
-                        messages = (
-                            outs.values() if isinstance(outs, dict)
-                            else outs
-                        )
-                        if prereq_task == name and pre_out_msg in messages:
-                            itask_prereq[key] = 'satisfied from database'
-                        LOG.warning(f"Final key: {key}, {itask_prereq[key]}")
-            """
-
-
-
-            '''
-            for itask_prereq in itask.state.prerequisites:
-                for key in itask_prereq:
-                    if not itask_prereq[key]:
-                        prereq_cycle, prereq_task, prereq_output_msg = key
-                        """
-                        itask_prereq[key] = (
-                            self.check_task_output(
-                                prereq_cycle,
-                                prereq_task,
-                                prereq_output_msg,
-                                itask.flow_nums,
-                            )
-                        )"""
-                        for task_flow_nums, task_outputs in self.workflow_db_mgr.pri_dao.select_tasks_specified_outputs(
-                            prereq_task, prereq_cycle,
-                            prereq_output_msg, itask.flow_nums
-                        ):
-                            #LOG.warning(f"WHATSS: {itask.flow_nums.intersection(task_flow_nums)}")
-                            #LOG.warning(f"WHATSS: {itask.flow_nums} {task_flow_nums}")
-                            if itask.flow_nums.intersection(task_flow_nums):
-                                outputs: dict[str, str] | list[str] = json.loads(task_outputs)
-                                messages = ("""Return prerequisites of a task of the given name & cycle point."""
-        stmt = rf"""
-            SELECT
-                prereq_name,
-                prereq_cycle,
-                prereq_output,
-                satisfied
-            FROM
-                {self.TABLE_TASK_PREREQUISITES}
-            WHERE
-                cycle == ? AND
-                name == ?
-        """  # nosec B608 (table name is code constant)
-        stmt_args = [cycle, name]
-        return list(self.connect().execute(stmt, stmt_args))
-                                    outputs.values() if isinstance(outputs, dict)
-                                    else outputs
-                                )
-                                LOG.warning(f"OuTPUTS: {messages}, {prereq_output_msg}")
-                                itask_prereq[key] = (
-                                    'satisfied from database'
-                                    if prereq_output_msg in messages
-                                    else False
-                                )
-                                itask_prereq[key] = ()
-            '''
         return itask
-    def check_task_output(
-        self,
-        cycle: str,
-        task: str,
-        output_msg: str,
-        flow_nums: 'FlowNums',
-    ) -> 'SatisfiedState':
-        """Returns truthy if the specified output is satisfied in the DB.
-
-        Args:
-            cycle: Cycle point of the task whose output is being checked.
-            task: Name of the task whose output is being checked.
-            output_msg: The output message to check for.
-            flow_nums: Flow numbers of the task whose output is being
-                checked. If this is empty it means 'none'; will return False.
-        """
-        if not flow_nums:
-            return False
-
-        for task_outputs, task_flow_nums in (
-            self.workflow_db_mgr.pri_dao.select_task_outputs(task, cycle)
-        ):
-            # loop through matching tasks
-            # (if task_flow_nums is empty, it means the 'none' flow)
-            if flow_nums.intersection(task_flow_nums):
-                # BACK COMPAT: In Cylc >8.0.0,<8.3.0, only the task
-                #   messages were stored in the DB as a list.
-                # from: 8.0.0
-                # to: 8.3.0
-                # remove after: https://github.com/cylc/cylc-flow/issues/7339
-                outputs: dict[str, str] | list[str] = json.loads(task_outputs)
-                messages = (
-                    outputs.values() if isinstance(outputs, dict)
-                    else outputs
-                )
-                return (
-                    'satisfied from database'
-                    if output_msg in messages
-                    else False
-                )
-        else:
-            # no matching entries
-            return False
 
     def _standardise_prereqs(
         self, prereqs: 'Iterable[str]'

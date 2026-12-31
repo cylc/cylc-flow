@@ -893,81 +893,6 @@ class CylcWorkflowDAO:
         ):
             yield (outputs, deserialise_set(flow_nums))
 
-    def select_tasks_specified_outputs(
-        self, name: str, point: str, output: str, flow_nums: str
-    ) -> 'Iterator[tuple[FlowNums, str]]':
-        """Select task outputs for each flow.
-
-        Yields: (outputs_dict_str, flow_nums_set)
-        """
-        stmt = rf'''
-            SELECT
-                flow_nums,outputs
-            FROM
-                {self.TABLE_TASK_OUTPUTS}
-            WHERE
-                name==? AND cycle==?
-        '''  # nosec B608 (table name is code constant)
-        for flowNums, outputs, in self.connect().execute(
-            stmt, (name, point,)
-        ):
-            LOG.warning(f"output: {outputs} {output} {output in outputs}")
-            if output in outputs:
-                yield (deserialise_set(flowNums), outputs)
-
-    def select_tasks_all_outputs(
-        self, keys: list, flow_nums: str
-    ) -> 'Iterator[tuple[FlowNums, str]]':
-        """Select task outputs for each flow.
-
-        Yields: (outputs_dict_str, flow_nums_set)
-        """
-        names = []
-        cycles = []
-        for key in keys:
-            prereq_cycle, prereq_task, prereq_output_msg = key
-            names.append(prereq_task)
-            cycles.append(prereq_cycle)
-
-        stmt = rf"""
-            SELECT
-                flow_nums,outputs, name
-            FROM
-                {self.TABLE_TASK_OUTPUTS}
-            WHERE
-                name IN (?) AND
-                cycle IN (?) AND
-                flow_nums == ?
-        """  # nosec B608 (table name is code constant)
-        allNames = ', '.join(f"{n}" for n in names)
-        allCycles = ', '.join(f"{c}" for c in cycles)
-        LOG.warning(f"-------------------------{allNames}")
-        LOG.warning(f"-------------------------{allCycles}")
-        for flowNums, outputs, name in self.connect().execute(
-            stmt, (allNames, allCycles, flow_nums)
-        ):
-            LOG.warning(f"PEACHES")
-            yield (deserialise_set(flowNums), outputs, name)
-
-    def select_task_prerequisites_all(self, cycle: str, name: str
-                                        ) -> List[Tuple[str, str, str, str, str]]:
-        """Return prerequisites of a task of the given name & cycle point."""
-        stmt = rf"""
-            SELECT
-                prereq_name,
-                prereq_cycle,
-                prereq_output,
-                satisfied,
-                flow_nums
-            FROM
-                {self.TABLE_TASK_PREREQUISITES}
-            WHERE
-                cycle == ? AND
-                name == ?
-        """  # nosec B608 (table name is code constant)
-        stmt_args = [cycle, name]
-        return list(self.connect().execute(stmt, stmt_args))
-
     def select_tasks_and_prereqs(
         self, name: str, flow_nums: str
     ) -> 'Iterator[tuple[FlowNums, str]]':
@@ -993,7 +918,8 @@ class CylcWorkflowDAO:
                 o.flow_nums == ? AND
                 p.satisfied != 0
         """  # nosec B608 (table name is code constant)
-        for prereq_name, cycle, satisfied, prereq_output, outputs in self.connect().execute(
+        for (prereq_name, cycle, satisfied,
+             prereq_output, outputs) in self.connect().execute(
             stmt, (name, flow_nums)
         ):
             yield (prereq_name, cycle, satisfied, prereq_output, outputs)
